@@ -1,6 +1,6 @@
 ---
 name: upstream-pr
-description: Open upstream PRs for features riding on integration, one PR per fix/* or feat/* branch. Inventories every branch (stacking, base, carried-file leaks, version bump, push state, existing PRs), lets the user multi-select which to propose, then proves each stands alone on upstream/main, bumps it, writes the body, and opens the PRs on MCPlummet/quark. Use when asked to PR, propose or upstream features, fixes or branches.
+description: Open upstream PRs for features riding on integration, one PR per fix/* or feat/* branch. Inventories every branch (stacking, base, carried-file leaks, version bump, push state, existing PRs) and recovers integration commits whose branch was deleted, lets the user multi-select which to propose, then proves each stands alone on upstream/main, bumps it, writes the body, and opens the PRs on MCPlummet/quark. Use when asked to PR, propose or upstream features, fixes or branches.
 ---
 
 # upstream-pr
@@ -16,9 +16,16 @@ git status --porcelain                  # must be empty
 git fetch upstream && git fetch origin
 mkdir -p <scratchpad>/upr
 .claude/skills/upstream-pr/inventory.sh > <scratchpad>/upr/inventory.txt
+.claude/skills/upstream-pr/orphans.sh > <scratchpad>/upr/orphans.txt
 ```
 
-[inventory.sh](inventory.sh) prints one record per `fix/*` and `feat/*` branch: its own commits, whether its base is current, what it is `stacked on`, `CARRIED LEAK`s, the version on the branch, its origin state, whether it is on `integration`, the worktree holding it, any upstream PR from the fork, and its PATCHES.md row and status. It ends with **orphans**: `integration` commits that have no source branch.
+[inventory.sh](inventory.sh) prints one record per `fix/*` and `feat/*` branch: its own commits, whether its base is current, what it is `stacked on`, `CARRIED LEAK`s, the version on the branch, its origin state, whether it is on `integration`, the worktree holding it, any upstream PR from the fork, and its PATCHES.md row and status.
+
+[orphans.sh](orphans.sh) covers the other direction: work on `integration` whose branch is gone, which happens when an earlier session deleted a branch after folding it in. It compares each non-carried `integration` commit with every `fix/*`, `feat/*` and `carry/*` branch, local or on origin, by the lines the commit changes (context ignored), then by subject:
+
+- **ORPHAN**: no branch has the commit. It prints the evidence for where the commit came from: the cherry-pick source and whether that object survives, other refs (`t3/*` branches, `sync/*` tags) still holding it, branch names the reflogs of every worktree show it was made on, fork and upstream PRs containing it, a same-subject commit upstream, and its PATCHES.md mention.
+- **DRIFT**: a branch has a commit with the same subject but different changed lines. The PR ships the branch's version, so this matters.
+- **DELETED ON ORIGIN** and **MISSING BRANCH**: tracking refs whose branch origin no longer has, and PATCHES.md rows naming a branch that exists nowhere.
 
 ## 2. Triage
 
@@ -33,9 +40,19 @@ Give every branch exactly one status, with the inventory line or PATCHES.md text
 
 A stacked branch is **ready** only as a draft: a cross-fork PR can't target a fork branch, so it opens against `main` carrying its parent's commits. It is selectable when its parent is selectable or already **open**.
 
-Orphans aren't features yet. List them in the readout with the suggestion to cut a branch from `upstream/main` for each.
+**Orphans** become **recover** candidates, grouped into one feature per branch-to-be. Group commits that share a recovered branch name, a PATCHES.md row or a PR, or that form a contiguous run with one conventional-commit scope. Where the evidence is thin, make one group per commit and say so. Name each group, preferring in this order: the reflog name, the fork PR's head ref, the PATCHES.md row's branch, then `fix|feat/<scope>-<slug>` from the subject. A group with a same-subject commit or a merged PR upstream is **landed** instead: point at `fork-sync`. Recovery recreates the branch from `upstream/main` in `integration` order, using the `integration` form of each commit, which keeps its original cherry-pick trailer:
 
-Triage is done when every branch has a status and every **ready** branch has its prep list.
+```bash
+git switch -c <name> upstream/main && git cherry-pick <sha>…
+```
+
+A recovered branch then goes through step 4 like any other. It needs a PATCHES.md row (step 7), and a `-u` push.
+
+**DRIFT** blocks the branch it names until it is explained. Read the `range-diff` it prints. A difference that PATCHES.md records as an integration-only line or a conflict resolution is fine: say so and move on. Otherwise ask the user which side is right, because the branch's version is the one that ships.
+
+List **DELETED ON ORIGIN** and **MISSING BRANCH** under housekeeping in the readout. A missing branch whose commits show up as orphans is the same feature, so recover it under the row's name.
+
+Triage is done when every branch and every orphan group has a status, every **ready** or **recover** candidate has its prep list, and every DRIFT is explained or put to the user.
 
 ## 3. Readout and selection
 
@@ -46,15 +63,19 @@ Send the readout with `send_to_user`, because the question dialog may hide earli
 
 | Branch | What | Commits | Status | Prep / reason |
 | --- | --- | --- | --- | --- |
+
+**Orphaned on integration** (one row per recover group, with its evidence)
+**Drift** (each DRIFT, and whether PATCHES.md explains it)
+**Housekeeping** (DELETED ON ORIGIN, MISSING BRANCH)
 ```
 
-Then call `AskUserQuestion` with `multiSelect: true` and one option per **ready** branch. The label is the branch name. The description is the PATCHES.md block name plus the commit count, with `stacked on <parent>: opens as a draft` where it applies. The limits are 2–4 options per question and 4 questions, so group the options by kind (fixes, features, build and tooling), splitting or merging groups so each holds 2–4. Past 16 options, ask in rounds.
+Then call `AskUserQuestion` with `multiSelect: true` and one option per **ready** branch and per **recover** group. The label is the branch name. The description is the PATCHES.md block name (or, for a recover group, its first subject) plus the commit count, with `stacked on <parent>: opens as a draft` or `recreates the deleted branch from integration` where it applies. The limits are 2–4 options per question and 4 questions, so group the options by kind (fixes, features, build and tooling), splitting or merging groups so each holds 2–4. Past 16 options, ask in rounds.
 
 If a stacked branch is picked without its parent, and the parent has no open PR, add the parent and say so. Selection is done when the user has answered.
 
 ## 4. Prep each selected branch
 
-Work in the branch's worktree from the inventory if it is clean. Otherwise run `git worktree add <scratchpad>/upr/wt/<branch> <branch>`. Do parents before their children. A branch that fails any part of this step drops out of the batch, with its output reported.
+Work in the branch's worktree from the inventory if it is clean. Otherwise run `git worktree add <scratchpad>/upr/wt/<branch> <branch>`. Recreate each selected recover group first (step 2). Recreate each selected recover group first (step 2). Do parents before their children. A branch that fails any part of this step drops out of the batch, with its output reported.
 
 1. **Base.** On `base: STALE`, run `git rebase upstream/main`. For a stacked child, run `git rebase --onto <parent> <old parent tip> <child>` after the parent is done. The branch has no PR yet, so rewriting it costs nothing.
 2. **Review notes.** Apply every PATCHES.md review note naming this branch (rewording a comment, for example) as a commit on the branch. Then `git cherry-pick -x` it onto `integration` in `/home/co/Projects/quark`, and mark it *out of order* in PATCHES.md so `fork-sync` moves it below the carried patches.
@@ -94,7 +115,7 @@ Use `gh` here rather than the T3 `pull_request_create` tool, which only pushes a
 
 ## 7. Ledger
 
-In `/home/co/Projects/quark` on `integration`, replace each opened row's `PR not yet opened.` in PATCHES.md with ``PR [#<n>](<url>) opened <date>; bump `<sha>` (v<x.y.z>) is on the branch only.`` Commit as `docs(fork): record upstream PRs #<n>, … in PATCHES.md`.
+In `/home/co/Projects/quark` on `integration`, replace each opened row's `PR not yet opened.` in PATCHES.md with ``PR [#<n>](<url>) opened <date>; bump `<sha>` (v<x.y.z>) is on the branch only.`` Give each recovered branch a new row in the upstream-bound table, with its boundary SHA on `integration` and the evidence that recovered it. Commit as `docs(fork): record upstream PRs #<n>, … in PATCHES.md`.
 
 End with the PR links, the branches that dropped out and why, and the push line for the ledger:
 
