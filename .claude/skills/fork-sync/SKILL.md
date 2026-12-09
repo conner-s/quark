@@ -105,7 +105,7 @@ The rebuild is done when all of these hold:
 
 - `git range-diff <old>..sync/<date> upstream/main..integration`: every pair is `=`, or `!` that you can explain by a conflict resolution or an agreed rework. Every `<` is a block the user agreed to drop, and every `>` is an agreed rework. Read the `!` hunks. This is the per-commit check for gutted commits.
 - `git log --oneline upstream/main..main` is empty.
-- On `integration`, `npx tsc --noEmit && pnpm test` passes. Run `pnpm install --frozen-lockfile` first if `pnpm-lock.yaml` moved. `nix develop --command bash -c 'cd src-tauri && RUSTFLAGS=-Dwarnings cargo test'` also passes. Report failures with their output. If a failure reproduces on bare `upstream/main`, it's upstream's, so say so rather than fixing it inside the sync.
+- On `integration`, `npx tsc --noEmit && pnpm test` passes. Run `pnpm install --frozen-lockfile` first if `pnpm-lock.yaml` moved. `nix develop --command bash -c 'pnpm build && cd src-tauri && RUSTFLAGS=-Dwarnings cargo test'` also passes. The frontend build is required: `tauri::generate_context!()` panics at compile time without `dist/`, which is gitignored, so a fresh worktree has none. Report failures with their output. If a failure reproduces on bare `upstream/main`, it's upstream's, so say so rather than fixing it inside the sync.
 
 ## 6. Ledger and hand-off
 
