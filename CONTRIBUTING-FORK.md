@@ -57,7 +57,9 @@ above it — the ordering is what makes post-merge cleanup a one-liner.
 ## Before opening a PR
 
 Prove the branch stands alone. A change developed against `integration` can silently
-depend on a carried patch.
+depend on a carried patch. The `upstream-pr` Claude Code skill
+(`.claude/skills/upstream-pr/`) runs these checks, bumps the version and opens the PR
+for each branch you select.
 
 ```bash
 git switch fix/<topic>
