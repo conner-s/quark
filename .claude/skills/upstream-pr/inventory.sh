@@ -32,12 +32,9 @@ for r in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin/fix 
 done
 mapfile -t branches < <(printf '%s\n' "${!ref[@]}" | sort)
 
-# Subjects present on the stack, and on every fix/feat/carry branch (for orphans).
-declare -A on_stack=() on_branch=()
+# Subjects present on the stack.
+declare -A on_stack=()
 while IFS= read -r s; do on_stack[$s]=1; done < <(git log --no-merges --format=%s "$onto..$stack")
-for r in "${ref[@]}" $(git for-each-ref --format='%(refname:short)' refs/heads/carry); do
-  while IFS= read -r s; do on_branch[$s]=1; done < <(git log --no-merges --format=%s "$(git merge-base "$r" "$onto")..$r")
-done
 
 # Upstream PRs whose head is a fork branch: branch -> "#n STATE[ draft] url"
 declare -A pr=()
@@ -140,15 +137,3 @@ for b in "${branches[@]}"; do
   fi
   echo
 done
-
-echo "## Orphans on $stack"
-echo "Commits with no fix/feat/carry source branch whose files are not all carried:"
-found=0
-for c in $(git rev-list --reverse --no-merges "$onto..$stack"); do
-  s=$(git log -1 --format=%s "$c")
-  [ -n "${on_branch[$s]:-}" ] && continue
-  if git diff-tree --no-commit-id --name-only -r "$c" | grep -Evq "$carried_re|^CLAUDE\.md$"; then
-    echo "  $(short "$c") $s"; found=1
-  fi
-done
-[ "$found" -eq 1 ] || echo "  none"
