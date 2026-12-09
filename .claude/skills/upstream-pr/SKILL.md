@@ -81,7 +81,7 @@ Work in the branch's worktree from the inventory if it is clean. Otherwise run `
 2. **Review notes.** Apply every PATCHES.md review note naming this branch (rewording a comment, for example) as a commit on the branch. Then `git cherry-pick -x` it onto `integration` in `/home/co/Projects/quark`, and mark it *out of order* in PATCHES.md so `fork-sync` moves it below the carried patches.
 3. **Stands alone.** Run the checks from CONTRIBUTING-FORK.md on the branch alone, choosing them by the files the branch touches. Share one `CARGO_TARGET_DIR=<scratchpad>/upr/target` across branches. Run a long check with `run_in_background` and wait on it.
    - `src/`, `package.json`, the lockfile, `index.html` or `vite.config.*`: `nix develop --command bash -c 'pnpm install --frozen-lockfile && npx tsc --noEmit && pnpm test'`
-   - `src-tauri/`: `nix develop --command bash -c 'cd src-tauri && RUSTFLAGS=-Dwarnings cargo test'`
+   - `src-tauri/`: `nix develop --command bash -c 'pnpm install --frozen-lockfile && pnpm build && cd src-tauri && RUSTFLAGS=-Dwarnings cargo test'`. The frontend build is required: `tauri::generate_context!()` panics at compile time without `dist/`, which is gitignored, so a fresh worktree has none.
    - `flake.nix`, `flake.lock` or `nix/`: `nix build .#quark --no-link -L`
 
    Check that `git diff --stat upstream/main...HEAD` shows only this change's files, and for a child, its parent's too. A failure that also reproduces on bare `upstream/main` is upstream's: say so, and keep the branch.
