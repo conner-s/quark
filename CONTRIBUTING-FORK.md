@@ -66,7 +66,7 @@ git switch fix/<topic>
 git log --oneline upstream/main..HEAD       # only this change's commits
 git diff --stat upstream/main...HEAD        # only files this change should touch — no design/
 npx tsc --noEmit && pnpm test
-cd src-tauri && cargo test
+pnpm build && cd src-tauri && cargo test    # the Rust build embeds dist/, which is gitignored
 ```
 
 Run the suite against `upstream/main` + this branch **only**, never via `integration`. If
