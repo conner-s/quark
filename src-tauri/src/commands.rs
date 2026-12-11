@@ -1569,8 +1569,9 @@ pub fn get_platform() -> String {
 }
 
 /// Download a video/audio file to a temp path and open it in the system's
-/// default media player. Uses xdg-open (Linux), open (macOS), or start
-/// (Windows) directly, bypassing the shell-plugin URL scope restrictions.
+/// default media player. Uses `desktop_open` (Linux), open (macOS), or
+/// explorer (Windows) directly, bypassing the shell-plugin URL scope
+/// restrictions.
 #[tauri::command]
 pub async fn open_media_externally(
     state: State<'_, MatrixState>,
@@ -1600,10 +1601,7 @@ pub async fn open_media_externally(
 
     // Open with the platform default handler.
     #[cfg(target_os = "linux")]
-    std::process::Command::new("xdg-open")
-        .arg(&path)
-        .spawn()
-        .map_err(|e| format!("xdg-open failed: {e}"))?;
+    crate::desktop_open::open_detached(&path)?;
 
     #[cfg(target_os = "macos")]
     std::process::Command::new("open")
@@ -3764,8 +3762,6 @@ pub async fn open_external_url(
     config_state: State<'_, Mutex<AppConfig>>,
     url: String,
 ) -> Result<(), String> {
-    use tauri_plugin_shell::ShellExt;
-
     // Only hand safe, web-style schemes to the OS opener. This is reachable from
     // message links, so the gate must live here, not only in the (bypassable)
     // frontend: `file:`, `javascript:`, `data:`, and OS-specific custom-protocol
@@ -3799,8 +3795,19 @@ pub async fn open_external_url(
         }
     }
 
-    #[allow(deprecated)]
-    app_handle.shell().open(url, None).map_err(|e| e.to_string())
+    // The plugin's handler would inherit Quark's LD_LIBRARY_PATH; see
+    // `desktop_open`.
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app_handle;
+        crate::desktop_open::open_detached(&url)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        use tauri_plugin_shell::ShellExt;
+        #[allow(deprecated)]
+        app_handle.shell().open(url, None).map_err(|e| e.to_string())
+    }
 }
 
 /// Browsers found on this machine, offered as presets for `[links] browser`.
