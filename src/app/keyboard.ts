@@ -6,6 +6,7 @@ import { registerDefaultBindings, liveSequences } from "./registry.js";
 import { currentAvailability } from "./availability.js";
 import { buildMenu } from "./context_menus.js";
 import { initSaveTargets, savableMediaForEvent, saveMedia, saveMenuHandlers, type SavableMedia } from "./media_save.js";
+import { hasReactionImage, openReactionViewer } from "./reaction_viewer.js";
 import {
   FORMAT_MARKERS,
   asQuote,
@@ -1232,13 +1233,15 @@ export function setupKeyboard(components: AppComponents): void {
    * entries in `surfaceOnly` differ; buildMenu leaves out any entry without a
    * handler. Two copies of the core used to sit side by side, free to drift.
    * `selection` is any text highlighted inside that message, which is what
-   * offers the selection rows.
+   * offers the selection rows; `reactionKey` is the reaction chip the
+   * right-click landed on, which offers the reaction rows.
    */
   const showMessageMenu = (
     eventId: string,
     x: number,
     y: number,
     selection: string,
+    reactionKey: string | undefined,
     surfaceOnly: { "open-thread"?: () => void; "edit"?: () => void; "select-message-text"?: () => void },
   ): void => {
     const evt = findLoadedEvent(eventId);
@@ -1250,6 +1253,10 @@ export function setupKeyboard(components: AppComponents): void {
     const ctx = currentAvailability({ selectedMessageId: eventId, selectedMessageIsOwn: isOwn });
     const sender = evt ? resolveDisplayName(evt.sender) : "";
     contextMenu.show(x, y, buildMenu("message", ctx, {
+      // Custom emoji chips only: a Unicode reaction has no image to open.
+      "view-reaction-image": hasReactionImage(reactionKey)
+        ? () => void openReactionViewer(imageLightbox, reactionKey)
+        : undefined,
       "reply": () => {
         if (!evt) return;
         startReply(eventId, evt.sender, evt.body.slice(0, 80));
@@ -1275,10 +1282,11 @@ export function setupKeyboard(components: AppComponents): void {
   // In the thread panel, minus what doesn't apply there: opening a thread (it
   // is one), editing (not supported in threads) and the touch text-selection
   // row (it targets the timeline's DOM).
-  threadView.onContextMenu((eventId, x, y, selection) => showMessageMenu(eventId, x, y, selection, {}));
+  threadView.onContextMenu((eventId, x, y, selection, reactionKey) =>
+    showMessageMenu(eventId, x, y, selection, reactionKey, {}));
 
   // Right-click / long-press context menu for messages
-  timeline.onContextMenu((eventId, x, y, selection) => showMessageMenu(eventId, x, y, selection, {
+  timeline.onContextMenu((eventId, x, y, selection, reactionKey) => showMessageMenu(eventId, x, y, selection, reactionKey, {
     "open-thread": () => void openThread(eventId),
     // Mobile only. On desktop you select text by dragging, so the row would
     // be noise; withholding the handler is what keeps it out of the menu.

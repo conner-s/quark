@@ -1,6 +1,6 @@
 // Message timeline
 
-import { createReactionBar, updateReactionBar, type ReactionGroup, type ReactionHoverDetail } from "./Reactions.js";
+import { createReactionBar, reactionKeyAt, updateReactionBar, type ReactionGroup, type ReactionHoverDetail } from "./Reactions.js";
 import { attachLongPress } from "../app/long_press.js";
 import { invoke } from "../ipc/invoke.js";
 import type { SearchResult } from "../ipc/types.js";
@@ -1006,10 +1006,11 @@ export class Timeline {
   /**
    * Fired when the user right-clicks (or long-presses) a message — passes
    * (eventId, x, y, selection), where `selection` is any text highlighted
-   * inside that message, so the menu can offer selection-scoped rows.
+   * inside that message, so the menu can offer selection-scoped rows, and
+   * `reactionKey` is the reaction chip a right-click landed on, if any.
    */
   private _onContextMenuCallback:
-    | ((eventId: string, x: number, y: number, selection: string) => void)
+    | ((eventId: string, x: number, y: number, selection: string, reactionKey?: string) => void)
     | null = null;
 
   // ── Read receipts ──────────────────────────────────────────────────────────
@@ -1244,7 +1245,7 @@ export class Timeline {
       if (msgEl?.dataset.messageId) {
         e.preventDefault();
         this._onContextMenuCallback?.(
-          msgEl.dataset.messageId, e.clientX, e.clientY, selectionWithin(msgEl),
+          msgEl.dataset.messageId, e.clientX, e.clientY, selectionWithin(msgEl), reactionKeyAt(target),
         );
       }
     });
@@ -1363,9 +1364,9 @@ export class Timeline {
 
   /**
    * Register a callback fired when the user right-clicks (or long-presses) a
-   * message — passes (eventId, x, y, selection).
+   * message — passes (eventId, x, y, selection, reactionKey).
    */
-  onContextMenu(cb: (eventId: string, x: number, y: number, selection: string) => void): void {
+  onContextMenu(cb: (eventId: string, x: number, y: number, selection: string, reactionKey?: string) => void): void {
     this._onContextMenuCallback = cb;
   }
 

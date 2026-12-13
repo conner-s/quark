@@ -17,7 +17,7 @@
 // untouched, and nothing here can move its scroll. The compose box below stays
 // live and sends into the thread.
 
-import { createReactionBar, type ReactionGroup, type ReactionHoverDetail } from "./Reactions.js";
+import { createReactionBar, reactionKeyAt, type ReactionGroup, type ReactionHoverDetail } from "./Reactions.js";
 import { attachLongPress } from "../app/long_press.js";
 import { appendCaption, buildFileAffordance, renderMessageText } from "./message_body.js";
 import { buildReplyPreview, buildVideoAffordance, playVideoInline, selectionWithin, type ReplyPreviewData } from "./Timeline.js";
@@ -110,7 +110,7 @@ export class ThreadView {
 
   private _onClose: (() => void) | null = null;
   private _onFocus: (() => void) | null = null;
-  private _onContextMenu: ((eventId: string, x: number, y: number, selection: string) => void) | null = null;
+  private _onContextMenu: ((eventId: string, x: number, y: number, selection: string, reactionKey?: string) => void) | null = null;
   private _onImageClick: ((src: string, alt: string, eventId: string) => void) | null = null;
   private _onJumpOutside: ((eventId: string) => void) | null = null;
   private _onUnresolvedReply: ((eventId: string) => void) | null = null;
@@ -232,7 +232,7 @@ export class ThreadView {
       const id = row?.dataset.messageId;
       if (!id || isProvisional(id)) return;
       e.preventDefault();
-      this._onContextMenu?.(id, e.clientX, e.clientY, selectionWithin(row));
+      this._onContextMenu?.(id, e.clientX, e.clientY, selectionWithin(row), reactionKeyAt(e.target as HTMLElement));
     });
 
     // Long press → the message's action sheet, as in the timeline: on touch
@@ -304,7 +304,7 @@ export class ThreadView {
   }
 
   /** Right-click, long press or a row's ⋯ button. */
-  onContextMenu(cb: (eventId: string, x: number, y: number, selection: string) => void): void {
+  onContextMenu(cb: (eventId: string, x: number, y: number, selection: string, reactionKey?: string) => void): void {
     this._onContextMenu = cb;
   }
 

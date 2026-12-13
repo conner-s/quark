@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createReactionBar, updateReactionBar, type ReactionGroup } from "./Reactions.js";
+import { createReactionBar, reactionKeyAt, updateReactionBar, type ReactionGroup } from "./Reactions.js";
 
 describe("Reactions", () => {
   describe("createReactionBar", () => {
@@ -151,6 +151,22 @@ describe("Reactions", () => {
       updateReactionBar(bar, []);
 
       expect(bar.children).toHaveLength(0);
+    });
+  });
+
+  describe("reactionKeyAt", () => {
+    it("finds the key of the chip a target sits in", () => {
+      const bar = createReactionBar([
+        { key: "👍", count: 1, own: false },
+        { key: "mxc://example.org/blob", count: 2, own: false, imageUrl: "data:image/png;base64,AA==" },
+      ]);
+      const img = bar.querySelector<HTMLImageElement>("img.reaction__emoji")!;
+      expect(reactionKeyAt(img)).toBe("mxc://example.org/blob");
+      expect(reactionKeyAt(bar.querySelectorAll(".reaction__count")[0])).toBe("👍");
+    });
+
+    it("is undefined outside a chip", () => {
+      expect(reactionKeyAt(createReactionBar([]))).toBeUndefined();
     });
   });
 });
