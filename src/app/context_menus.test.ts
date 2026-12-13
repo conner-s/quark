@@ -67,6 +67,12 @@ describe("buildMenu", () => {
     expect(item(entries, "Reply")?.disabled).toBeUndefined();
   });
 
+  // A right-click on a custom emoji chip leads with that reaction's rows.
+  it("heads the menu with the reaction section when a chip was clicked", () => {
+    const entries = buildMenu("message", ctx(), { ...MESSAGE_HANDLERS, "view-reaction-image": noop });
+    expect(shape(entries).slice(0, 3)).toEqual(["[reaction]", "Open viewer", "[respond]"]);
+  });
+
   it("drops rows the caller supplies no handler for", () => {
     const entries = buildMenu("message", ctx(), { "reply": noop, "redact": noop });
     expect(shape(entries)).toEqual(["[respond]", "Reply", "[event]", "Delete"]);

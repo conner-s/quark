@@ -1570,6 +1570,7 @@ Keys: `j`/`k` (or ↑/↓) move between rows, `h`/`l` (or ←/→) move within t
 
 | Group | Entries |
 |-------|---------|
+| `reaction` | Open viewer — shown only when the right-click lands on a custom emoji reaction chip. Opens the emoji's original image (not the chip's 64px thumbnail) in the image viewer, where it can be zoomed and saved; the thumbnail stands in if the original can't be fetched. Unicode reactions have no image, so the section is absent for them. |
 | `link` | Open link (↗, the browser chosen in `[links] browser`), Copy link — shown only when the right-click landed on a link, and listed first because the link is the most specific thing under the pointer |
 | `respond` | Reply, React, Reply in thread |
 | `clipboard` | Copy message text, Copy as quote, Select text (mobile only) |

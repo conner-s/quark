@@ -141,7 +141,7 @@ export interface MenuSpec {
  * groups with a plain rule.
  */
 export const MENU_SECTIONS: Readonly<Partial<Record<MenuSurface, Readonly<Record<number, string>>>>> = {
-  message: { 0: "link", 1: "respond", 2: "clipboard", 3: "selection", 4: "save", 5: "event" },
+  message: { [-1]: "reaction", 0: "link", 1: "respond", 2: "clipboard", 3: "selection", 4: "save", 5: "event" },
   compose: { 1: "format", 2: "clipboard", 3: "selection", 4: "insert", 5: "draft" },
 };
 
@@ -357,6 +357,19 @@ const ACTION_LITERALS = [
   },
 
   // ── Message actions ────────────────────────────────────────────────────
+  {
+    // Offered only when the right-click landed on a custom-emoji reaction
+    // chip, by the caller withholding the handler otherwise. Group -1 puts the
+    // row above the message's own, since the chip is what was clicked; the
+    // link section has group 0, and a right-click is never on both.
+    id: "view-reaction-image",
+    description: "Open a custom emoji reaction in the image viewer",
+    requires: ["message"],
+    menus: [{ surface: "message", label: "Open viewer", group: -1, order: 1 }],
+    palette: false,
+    parityExempt:
+      "Targets one reaction chip, which only a pointer can single out: the keyboard selects whole messages, and a long press on a chip is left to the chip.",
+  },
   {
     id: "reply",
     description: "Reply to the selected message",

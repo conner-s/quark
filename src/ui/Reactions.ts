@@ -41,6 +41,7 @@ function createReactionChip(reaction: ReactionGroup): HTMLElement {
   chip.setAttribute("type", "button");
   chip.setAttribute("tabindex", "0");
   chip.setAttribute("aria-pressed", String(reaction.own));
+  chip.dataset.reactionKey = reaction.key;
   chip.setAttribute(
     "aria-label",
     `${reaction.key} reaction, ${reaction.count} ${reaction.count === 1 ? "person" : "people"}${reaction.own ? ", reacted by you" : ""}`
@@ -93,6 +94,12 @@ function createReactionChip(reaction: ReactionGroup): HTMLElement {
   chip.appendChild(countSpan);
 
   return chip;
+}
+
+/** The key of the reaction chip `target` sits in, if any. A right-click on a
+ *  chip hands it to the message menu, which then offers that reaction's rows. */
+export function reactionKeyAt(target: Element): string | undefined {
+  return target.closest<HTMLElement>(".reaction")?.dataset.reactionKey;
 }
 
 /**
