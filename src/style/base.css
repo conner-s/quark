@@ -2510,6 +2510,17 @@ img.reaction__emoji {
   vertical-align: middle;
 }
 
+/* A custom emoji whose image hasn't arrived (emoji_images.ts): a faint box the
+   emoji's size, so the chip doesn't change width when it lands. */
+img.reaction__emoji:not([src]),
+.user-list-card__emoji:not([src]) {
+  aspect-ratio: 1;
+  background-color: var(--reaction-border);
+  background-clip: content-box;
+  border-radius: 4px;
+  opacity: 0.5;
+}
+
 /* emoji.reaction_size, for standard emoji as for custom ones above: the
    margins match the image's 2px padding so both chips are the same height. */
 span.reaction__emoji {

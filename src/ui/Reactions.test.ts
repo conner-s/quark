@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { createReactionBar, updateReactionBar, type ReactionGroup } from "./Reactions.js";
+import { setEmojiImageSource } from "./emoji_images.js";
 
 describe("Reactions", () => {
   describe("createReactionBar", () => {
@@ -58,24 +59,6 @@ describe("Reactions", () => {
       expect(chip?.getAttribute("aria-pressed")).toBe("false");
     });
 
-    it("custom emoji reactions use img tags instead of text spans", () => {
-      const reactions: ReactionGroup[] = [
-        {
-          key: ":blobwave:",
-          count: 3,
-          own: false,
-          imageUrl: "https://example.com/blobwave.png",
-        },
-      ];
-
-      const bar = createReactionBar(reactions);
-      const img = bar.querySelector<HTMLImageElement>(".reaction__emoji");
-
-      expect(img?.tagName.toLowerCase()).toBe("img");
-      expect(img?.src).toBe("https://example.com/blobwave.png");
-      expect(img?.alt).toBe(":blobwave:");
-    });
-
     it("unicode emoji reactions use span tags", () => {
       const bar = createReactionBar([{ key: "🎉", count: 1, own: false }]);
       const emojiEl = bar.querySelector(".reaction__emoji");
@@ -121,10 +104,58 @@ describe("Reactions", () => {
     });
 
     it("gives custom emoji no native title, which would cover the hover card", () => {
-      const bar = createReactionBar([
-        { key: "mxc://x/blob", count: 1, own: false, imageUrl: "data:image/png;base64,AA==" },
-      ]);
+      setEmojiImageSource({ cached: () => "data:image/png;base64,AA==", resolve: () => Promise.resolve(null) });
+      const bar = createReactionBar([{ key: "mxc://x/blob", count: 1, own: false }]);
       expect(bar.querySelector("img")?.hasAttribute("title")).toBe(false);
+      setEmojiImageSource(null);
+    });
+  });
+
+  describe("custom emoji chips", () => {
+    afterEach(() => setEmojiImageSource(null));
+
+    it("shows a cached image at once", () => {
+      setEmojiImageSource({ cached: () => "data:image/png;base64,AA==", resolve: vi.fn() });
+      const bar = createReactionBar([{ key: "mxc://x/blob", count: 3, own: false }]);
+      const img = bar.querySelector<HTMLImageElement>(".reaction__emoji");
+
+      expect(img?.tagName.toLowerCase()).toBe("img");
+      expect(img?.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    });
+
+    // The bug: a reaction arriving over sync rendered before anything had
+    // downloaded its image, and the chip drew its key, the mxc:// URL, as text.
+    it("fetches an uncached image itself and fills it in when it lands", async () => {
+      let land!: (url: string) => void;
+      const resolve = vi.fn(() => new Promise<string | null>((r) => { land = r; }));
+      setEmojiImageSource({ cached: () => undefined, resolve });
+
+      const bar = createReactionBar([{ key: "mxc://x/blob", count: 1, own: false }]);
+      const img = bar.querySelector<HTMLImageElement>(".reaction__emoji")!;
+      expect(resolve).toHaveBeenCalledWith("mxc://x/blob");
+      expect(img.hasAttribute("src")).toBe(false);
+
+      land("data:image/png;base64,BB==");
+      await Promise.resolve();
+      expect(img.getAttribute("src")).toBe("data:image/png;base64,BB==");
+    });
+
+    it("never shows the mxc:// URL, loaded or not", () => {
+      for (const cached of [() => "data:image/png;base64,AA==", () => undefined]) {
+        setEmojiImageSource({ cached, resolve: () => Promise.resolve(null) });
+        const bar = createReactionBar([{ key: "mxc://x/blob", count: 2, own: true }]);
+        const chip = bar.querySelector<HTMLElement>(".reaction")!;
+        expect(chip.textContent).not.toContain("mxc://");
+        expect(chip.querySelector("img")?.alt).toBe("");
+        expect(chip.getAttribute("aria-label")).toBe("custom emoji reaction, 2 people, reacted by you");
+      }
+    });
+
+    it("draws a blank image when no source is registered", () => {
+      const bar = createReactionBar([{ key: "mxc://x/blob", count: 1, own: false }]);
+      const chip = bar.querySelector<HTMLElement>(".reaction")!;
+      expect(chip.querySelector("img")?.hasAttribute("src")).toBe(false);
+      expect(chip.textContent).toBe("1");
     });
   });
 

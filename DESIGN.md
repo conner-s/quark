@@ -2011,8 +2011,12 @@ pack still never resolves outside the rooms it applies to.
 **Custom emoji in reactions:**
 - Reaction key is the emoji's `mxc://` URL — the convention MSC2545-aware
   clients such as Cinny use
-- The chip resolves the image from the shared thumbnail cache; an mxc key whose
-  image is not loaded is downloaded for display
+- The chip loads its own image (`src/ui/emoji_images.ts`): from the shared
+  thumbnail cache at once, or by downloading it and filling it in when it
+  lands. Until then the chip shows a faint box the emoji's size, never the
+  `mxc://` URL. Every chip renders this way, so a reaction arriving over sync
+  shows its image just as one loaded with the room does; the hover card's
+  emoji does the same. A screen reader hears "custom emoji reaction"
 - A custom emoji with no `mxc://` source (a pack storing a plain URL) reacts
   with its `:shortcode:` as text
 
@@ -3102,6 +3106,7 @@ quark/
 │   │   ├── ThreadView.ts     # Thread panel (the open thread, in the timeline)
 │   │   ├── thread_split.ts   # Parts the room around the thread panel (paint only)
 │   │   ├── Reactions.ts      # Reaction bar
+│   │   ├── emoji_images.ts   # Custom emoji <img> that loads its own mxc:// image
 │   │   ├── UserListCard.ts   # Hover card listing readers / who reacted
 │   │   ├── Input.ts          # Compose bar with mode indicator
 │   │   ├── EmojiPicker.ts    # The emoji picker overlay (compose + reactions; sticker/GIF tabs)
