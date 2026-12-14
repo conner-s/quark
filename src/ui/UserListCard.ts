@@ -5,6 +5,7 @@
 import { isAnimatedUrl } from "../app/animated_urls.js";
 import { viewportPan } from "../app/mobile.js";
 import { hashColor } from "./avatarColors.js";
+import { buildEmojiImage, isCustomEmojiKey } from "./emoji_images.js";
 import { mountOverlay } from "./overlay.js";
 import type { ReactionGroup } from "./Reactions.js";
 
@@ -96,13 +97,9 @@ export class UserListCard {
       return;
     }
     const title: (string | Node)[] = [];
-    if (reaction.imageUrl) {
-      const img = document.createElement("img");
-      img.className = "user-list-card__emoji";
-      img.src = reaction.imageUrl;
-      img.alt = "";
-      title.push(img);
-    } else if (!reaction.key.startsWith("mxc://")) {
+    if (isCustomEmojiKey(reaction.key)) {
+      title.push(buildEmojiImage(reaction.key, "user-list-card__emoji"));
+    } else {
       title.push(`${reaction.key} `);
     }
     title.push(senders.length === 1 ? "Reacted by" : `Reacted by ${senders.length}`);

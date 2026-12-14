@@ -3,7 +3,8 @@ import {
   _applyEdits,
   stripReplyFallback,
   _buildThreadRootCounts,
-  _resolveReactionImage,
+  emojiImages,
+  resolveEmojiThumbnail,
   roomInfoToEntry,
   _buildFormattedBodyWithEmoji,
   replaceUnicodeEmojiShortcodes,
@@ -190,18 +191,18 @@ describe("_buildThreadRootCounts", () => {
   });
 });
 
-describe("_resolveReactionImage", () => {
+describe("emojiImages", () => {
   it("returns a cached data URL for an mxc:// key", () => {
     _emojiImageCache.set("mxc://x/y", "data:image/png;base64,AAA");
-    expect(_resolveReactionImage("mxc://x/y")).toBe("data:image/png;base64,AAA");
+    expect(emojiImages.cached("mxc://x/y")).toBe("data:image/png;base64,AAA");
   });
 
-  it("returns undefined for a plain unicode key", () => {
-    expect(_resolveReactionImage("👍")).toBeUndefined();
+  it("resolves through the shared, deduplicating thumbnail download", () => {
+    expect(emojiImages.resolve).toBe(resolveEmojiThumbnail);
   });
 
   it("returns undefined for an mxc key that isn't cached yet", () => {
-    expect(_resolveReactionImage("mxc://not/cached")).toBeUndefined();
+    expect(emojiImages.cached("mxc://not/cached")).toBeUndefined();
   });
 });
 
@@ -539,7 +540,7 @@ describe("timelineEventToMessage", () => {
       reactions: [{ key: "👍", count: 2, own: true, senders: ["@bob:x", "@me:x"], own_event_id: "$react" }],
     });
     expect(timelineEventToMessage(e).reactions).toEqual([
-      { key: "👍", count: 2, own: true, senders: ["@bob:x", "@me:x"], imageUrl: undefined },
+      { key: "👍", count: 2, own: true, senders: ["@bob:x", "@me:x"] },
     ]);
   });
 });

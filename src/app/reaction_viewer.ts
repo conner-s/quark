@@ -5,7 +5,7 @@
 // can't be fetched, so the row never does nothing.
 
 import { downloadMedia } from "../ipc/media.js";
-import { _resolveReactionImage } from "./actions/context.js";
+import { emojiImages } from "./actions/context.js";
 import type { SavableMedia } from "./media_save.js";
 import { showError } from "../ui/NotificationToast.js";
 
@@ -28,7 +28,7 @@ export async function openReactionViewer(viewer: ReactionImageViewer, key: strin
       ...(dl.filename ? { filename: dl.filename } : {}),
     });
   } catch {
-    const thumbnail = _resolveReactionImage(key);
+    const thumbnail = emojiImages.cached(key);
     if (thumbnail) viewer.show(thumbnail, alt, { mxcUrl: key });
     else showError("Couldn't load the reaction image");
   }

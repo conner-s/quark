@@ -28,6 +28,7 @@ import {
 import type { AppComponents } from "../../ui/App.js";
 import type { RoomInfo, TimelineEvent, RoomMember, ReactionGroup as IpcReactionGroup } from "../../ipc/types.js";
 import type { ReactionGroup } from "../../ui/Reactions.js";
+import { setEmojiImageSource, type EmojiImageSource } from "../../ui/emoji_images.js";
 import type { RoomEntry } from "../../ui/RoomList.js";
 import type { MessageData, ReplyPreviewData } from "../../ui/Timeline.js";
 import type { ThreadMessageData } from "../../ui/ThreadView.js";
@@ -49,6 +50,7 @@ export function setComponents(components: AppComponents): void {
   const userResolvers = { avatarUrl: resolveSenderAvatarUrl, displayName: resolveDisplayName };
   components.timeline?.setReceiptResolvers?.(userResolvers);
   components.threadView?.setUserResolvers?.(userResolvers);
+  setEmojiImageSource(emojiImages);
 }
 
 export function getComponents(): AppComponents {
@@ -268,6 +270,13 @@ export function _resetEmojiThumbnailsInFlight(): void {
   _emojiThumbnailsInFlight.clear();
 }
 
+/** The thumbnail cache as the UI's emoji image source (`setComponents`
+ *  registers it), so custom emoji elements load their own images. */
+export const emojiImages: EmojiImageSource = {
+  cached: (mxc) => _emojiImageCache.get(mxc),
+  resolve: resolveEmojiThumbnail,
+};
+
 /** Seen reaction event IDs — prevents double-counting sync echoes of own reactions. */
 export const _seenReactionEventIds = new Set<string>();
 
@@ -434,24 +443,14 @@ export function _buildThreadRootCounts(events: readonly TimelineEvent[]): Map<st
   return tallies;
 }
 
-/**
- * Return a cached data-URL for a reaction key that is an mxc:// URI,
- * or undefined for plain Unicode emoji.
- */
-export function _resolveReactionImage(key: string): string | undefined {
-  if (!key.startsWith("mxc://")) return undefined;
-  return _emojiImageCache.get(key);
-}
-
-/** Map IPC reaction groups to reaction-bar chips, with any custom emoji image
- *  already downloaded. */
+/** Map IPC reaction groups to reaction-bar chips. A custom emoji chip loads
+ *  its own image (emoji_images.ts). */
 export function _toReactionChips(reactions: IpcReactionGroup[]): ReactionGroup[] {
   return reactions.map((r) => ({
     key: r.key,
     count: r.count,
     own: r.own,
     senders: r.senders,
-    imageUrl: _resolveReactionImage(r.key),
   }));
 }
 
@@ -758,38 +757,6 @@ export async function resolveUserStatus(userId: string): Promise<string | null> 
 }
 
 // ── Shared media/avatar/emoji download helpers ─────────────────────────────────
-
-/**
- * Scan all events for reactions whose key is an mxc:// custom emoji URL,
- * download each (using the shared media cache), and update the reaction chips
- * in the timeline once the image arrives.
- */
-export async function _downloadReactionEmoji(
-  events: TimelineEvent[],
-  timeline: import("../../ui/Timeline.js").Timeline
-): Promise<void> {
-  // Gather unique mxc:// keys across all events
-  const mxcKeys = new Set<string>();
-  for (const e of events) {
-    for (const r of e.reactions ?? []) {
-      if (r.key.startsWith("mxc://") && !_emojiImageCache.has(r.key)) {
-        mxcKeys.add(r.key);
-      }
-    }
-  }
-
-  for (const mxc of mxcKeys) {
-    void resolveEmojiThumbnail(mxc).then((dataUrl) => {
-      if (!dataUrl) return; // non-critical
-      // Update every message that has a reaction with this mxc key
-      for (const e of events) {
-        const reactions = e.reactions ?? [];
-        if (!reactions.some((r) => r.key === mxc)) continue;
-        timeline.updateMessageReactions(e.event_id, _toReactionChips(reactions));
-      }
-    });
-  }
-}
 
 /** Download mxc:// image/sticker content and swap in data URLs once ready.
  * Video and audio are intentionally excluded — they are loaded on demand

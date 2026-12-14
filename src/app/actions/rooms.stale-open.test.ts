@@ -30,7 +30,6 @@ vi.mock("./context.js", async (importActual) => {
   return {
     ...actual,
     _downloadMessageImages: vi.fn(),
-    _downloadReactionEmoji: vi.fn(),
     _downloadInlineEmoji: vi.fn(),
     _downloadMemberAvatars: vi.fn(),
     ensureSenderAvatarDownloaded: vi.fn(),

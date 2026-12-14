@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../ipc/media.js", () => ({ downloadMedia: vi.fn() }));
-vi.mock("./actions/context.js", () => ({ _resolveReactionImage: vi.fn() }));
+vi.mock("./actions/context.js", () => ({ emojiImages: { cached: vi.fn(), resolve: vi.fn() } }));
 vi.mock("../ui/NotificationToast.js", () => ({ showError: vi.fn() }));
 
 import { hasReactionImage, openReactionViewer } from "./reaction_viewer.js";
 import { downloadMedia } from "../ipc/media.js";
-import { _resolveReactionImage } from "./actions/context.js";
+import { emojiImages } from "./actions/context.js";
 import { showError } from "../ui/NotificationToast.js";
 
 const MXC = "mxc://example.org/blob";
@@ -36,7 +36,7 @@ describe("openReactionViewer", () => {
 
   it("falls back to the chip's thumbnail when the original can't be fetched", async () => {
     vi.mocked(downloadMedia).mockRejectedValue(new Error("offline"));
-    vi.mocked(_resolveReactionImage).mockReturnValue("data:image/png;base64,AA==");
+    vi.mocked(emojiImages.cached).mockReturnValue("data:image/png;base64,AA==");
     await openReactionViewer(viewer, MXC);
     expect(viewer.show).toHaveBeenCalledWith("data:image/png;base64,AA==", expect.any(String), { mxcUrl: MXC });
     expect(showError).not.toHaveBeenCalled();
@@ -44,7 +44,7 @@ describe("openReactionViewer", () => {
 
   it("says so when there is nothing to show", async () => {
     vi.mocked(downloadMedia).mockRejectedValue(new Error("offline"));
-    vi.mocked(_resolveReactionImage).mockReturnValue(undefined);
+    vi.mocked(emojiImages.cached).mockReturnValue(undefined);
     await openReactionViewer(viewer, MXC);
     expect(viewer.show).not.toHaveBeenCalled();
     expect(showError).toHaveBeenCalled();

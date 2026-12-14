@@ -1,13 +1,14 @@
 // Reaction bar component
 
+import { buildEmojiImage, isCustomEmojiKey } from "./emoji_images.js";
+
 export interface ReactionGroup {
-  /** Emoji key — either a Unicode character or a :shortcode: */
+  /** Emoji key — a Unicode character, a :shortcode:, or a custom emoji's
+   *  mxc:// URL, whose chip loads the image itself (emoji_images.ts) */
   key: string;
   count: number;
   /** Whether the local user has reacted with this */
   own: boolean;
-  /** Resolved mxc:// URL if this is a custom emoji reaction, otherwise undefined */
-  imageUrl?: string;
   /** User IDs of everyone who reacted with this key, listed on hover */
   senders?: string[];
 }
@@ -42,9 +43,10 @@ function createReactionChip(reaction: ReactionGroup): HTMLElement {
   chip.setAttribute("tabindex", "0");
   chip.setAttribute("aria-pressed", String(reaction.own));
   chip.dataset.reactionKey = reaction.key;
+  const custom = isCustomEmojiKey(reaction.key);
   chip.setAttribute(
     "aria-label",
-    `${reaction.key} reaction, ${reaction.count} ${reaction.count === 1 ? "person" : "people"}${reaction.own ? ", reacted by you" : ""}`
+    `${custom ? "custom emoji" : reaction.key} reaction, ${reaction.count} ${reaction.count === 1 ? "person" : "people"}${reaction.own ? ", reacted by you" : ""}`
   );
 
   // Clicking a chip toggles that reaction — dispatch a bubbling event so the
@@ -74,12 +76,8 @@ function createReactionChip(reaction: ReactionGroup): HTMLElement {
 
   // Emoji glyph or image. No `title` on the image: the hover card is the
   // tooltip, and a native one would pop up over it showing the mxc:// URL.
-  if (reaction.imageUrl) {
-    const img = document.createElement("img");
-    img.className = "reaction__emoji";
-    img.src = reaction.imageUrl;
-    img.alt = reaction.key;
-    chip.appendChild(img);
+  if (custom) {
+    chip.appendChild(buildEmojiImage(reaction.key, "reaction__emoji"));
   } else {
     const emojiSpan = document.createElement("span");
     emojiSpan.className = "reaction__emoji";
