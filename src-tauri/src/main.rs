@@ -8,7 +8,7 @@ fn main() {
 	// WAYLAND_DISPLAY stays as it is: GDK_BACKEND alone keeps the window on X11,
 	// and `clipboard_files` needs the compositor's socket to read copied files.
 	if cfg!(target_os = "linux") && std::env::var_os("GDK_BACKEND").is_none() {
-        std::env::set_var("GDK_BACKEND", "x11");
+        quark_lib::child_env::set_for_quark("GDK_BACKEND", "x11");
     }
     quark_lib::run();
 }
