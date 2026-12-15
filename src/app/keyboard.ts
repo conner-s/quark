@@ -14,7 +14,9 @@ import {
   copyToClipboard,
   searchWebRow,
 } from "./compose_menu.js";
-import { openExternalUrl } from "./links.js";
+import { externalLinkAt, openExternalUrl } from "./links.js";
+import { reactionKeyAt } from "../ui/Reactions.js";
+import type { MessageMenuRequest } from "../ui/Timeline.js";
 import { ComposeNormalEditor } from "../vim/compose_normal.js";
 import { modalManager } from "../ui/ModalManager.js";
 import type { AppComponents } from "../ui/App.js";
@@ -1229,20 +1231,15 @@ export function setupKeyboard(components: AppComponents): void {
    * core — reply, react, copy, view source, save, delete — and only the
    * entries in `surfaceOnly` differ; buildMenu leaves out any entry without a
    * handler. Two copies of the core used to sit side by side, free to drift.
-   * `selection` is any text highlighted inside that message, which is what
-   * offers the selection rows; `link` is the URL right-clicked on, which
-   * offers the link rows; `reactionKey` is the reaction chip the right-click
-   * landed on, which offers the reaction rows.
+   * Text highlighted inside the message offers the selection rows, and a link or
+   * a reaction chip under the pointer its own rows.
    */
   const showMessageMenu = (
-    eventId: string,
-    x: number,
-    y: number,
-    selection: string,
-    link: string | undefined,
-    reactionKey: string | undefined,
+    { eventId, x, y, selection, target }: MessageMenuRequest,
     surfaceOnly: { "open-thread"?: () => void; "edit"?: () => void; "select-message-text"?: () => void },
   ): void => {
+    const link = externalLinkAt(target);
+    const reactionKey = target instanceof Element ? reactionKeyAt(target) : undefined;
     const evt = findLoadedEvent(eventId);
     const ownUserId = AppState.get("ownUserId");
     const isOwn = !!evt && !!ownUserId && evt.sender === ownUserId;
@@ -1284,21 +1281,21 @@ export function setupKeyboard(components: AppComponents): void {
   // In the thread panel, minus what doesn't apply there: opening a thread (it
   // is one), editing (not supported in threads) and the touch text-selection
   // row (it targets the timeline's DOM).
-  threadView.onContextMenu((eventId, x, y, selection, link, reactionKey) =>
-    showMessageMenu(eventId, x, y, selection, link, reactionKey, {}));
+  threadView.onContextMenu((request) => showMessageMenu(request, {}));
 
   // Right-click / long-press context menu for messages
-  timeline.onContextMenu((eventId, x, y, selection, link, reactionKey) => showMessageMenu(eventId, x, y, selection, link, reactionKey, {
-    "open-thread": () => void openThread(eventId),
+  timeline.onContextMenu((request) => showMessageMenu(request, {
+    "open-thread": () => void openThread(request.eventId),
     // Mobile only. On desktop you select text by dragging, so the row would
     // be noise; withholding the handler is what keeps it out of the menu.
     "select-message-text": isMobile()
       ? () => {
-          const bodyEl = timeline.getMessageBodyElementById(eventId);
+          const bodyEl = timeline.getMessageBodyElementById(request.eventId);
           if (bodyEl) selectMessageTextForTouch(bodyEl);
         }
       : undefined,
     "edit": () => {
+      const { eventId } = request;
       // Prefer the MessageData body (reflects applied edits) over the raw
       // timeline event.
       const evt = findLoadedEvent(eventId);
