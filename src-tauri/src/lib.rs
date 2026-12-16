@@ -1,5 +1,7 @@
 pub mod apns;
 pub mod browsers;
+#[cfg(feature = "webrtc-spike")]
+pub mod calls;
 pub mod child_env;
 pub mod clipboard_files;
 pub mod commands;
@@ -426,6 +428,10 @@ pub fn run() {
             if let Some(notif_state) = app.try_state::<Mutex<notifications::NotificationConfig>>() {
                 if let Ok(mut g) = notif_state.lock() { *g = loaded_notif; }
             }
+            // Fork spike (PATCHES.md): the WebRTC test window, if this run asks for
+            // it. Opened before `devtools::apply` so the inspector setting covers it.
+            #[cfg(feature = "webrtc-spike")]
+            calls::setup(app.handle());
             // The windows exist by now; a feature build offers the inspector only
             // if `[debug] devtools` says so.
             devtools::apply(app.handle(), loaded_app.debug.devtools);

@@ -52,7 +52,20 @@
   # on (the crate's `devtools` feature; DESIGN.md → Debugging). For a machine
   # you debug on: `quark.override { withDevtools = true; }`.
   withDevtools ? false,
+  # Fork spike (PATCHES.md, "WebRTC spike"): build against a WebKitGTK that has
+  # RTCPeerConnection, turn on the crate's `webrtc-spike` feature and bundle
+  # the test page (src-tauri/src/calls.rs). `quark.override { withWebRTC =
+  # true; }`, or the flake's `quark-webrtc`. This rebuilds WebKitGTK: no binary
+  # cache has it. librice defaults to null because nixpkgs before 26.11 has no
+  # such package, and callPackage must still be able to build the default.
+  withWebRTC ? false,
+  librice ? null,
+  pipewire,
 }:
+
+assert lib.assertMsg (
+  withWebRTC -> librice != null && stdenv.hostPlatform.isLinux
+) "quark: withWebRTC needs Linux and a nixpkgs that has librice (nixos-26.11 or newer)";
 
 let
   manifest = lib.importJSON ../package.json;
@@ -82,6 +95,24 @@ let
   # default for the ON DELETE CASCADE from `linked_chunks` to `events` and
   # `gaps`. Without it, clearing a room's event cache leaves its events behind,
   # and a reload can pick them up again under a reused chunk id.
+  # nixpkgs builds WebKitGTK with ENABLE_WEB_RTC off, WebKit's default for the
+  # GTK port (Source/cmake/OptionsGTK.cmake). Its `enableExperimental` adds the
+  # two libraries the option needs but never sets it, and would also turn on
+  # WebXR, Vulkan and the rest of the experimental set. With the option on,
+  # WebKit wants GStreamer's webrtc library (gst-plugins-bad, already an input),
+  # OpenSSL 3 and librice (GStreamerChecks.cmake).
+  webkitgtk =
+    if withWebRTC then
+      webkitgtk_4_1.overrideAttrs (old: {
+        buildInputs = old.buildInputs ++ [
+          openssl
+          librice
+        ];
+        cmakeFlags = old.cmakeFlags ++ [ "-DENABLE_WEB_RTC=ON" ];
+      })
+    else
+      webkitgtk_4_1;
+
   sqlcipherWithForeignKeys = sqlcipher.overrideAttrs (old: {
     env = old.env // {
       NIX_CFLAGS_COMPILE = toString [
@@ -114,7 +145,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   cargoLock.lockFile = ../src-tauri/Cargo.lock;
   cargoRoot = "src-tauri";
-  buildFeatures = lib.optionals withDevtools [ "devtools" ];
+  buildFeatures = lib.optionals withDevtools [ "devtools" ] ++ lib.optionals withWebRTC [ "webrtc-spike" ];
   buildAndTestSubdir = finalAttrs.cargoRoot;
 
   pnpmDeps = fetchPnpmDeps {
@@ -140,7 +171,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     # and prints the correct hash in its job summary, so a contributor without
     # Nix can fix it by copying a string. Locally: set to lib.fakeHash, rebuild,
     # copy the "got:" hash from the mismatch error.
-    hash = "sha256-YgaQP+OY189pERY0OGMfJIPj//+p42DMdye8LRXTCEU=";
+    hash = "sha256-YHyz2/k4KX7twKzN8IoCKXwiz1CfcSxaBnJSA6zsJuk=";
   };
 
   nativeBuildInputs = [
@@ -164,7 +195,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
   ]
   ++ lib.optionals stdenv.hostPlatform.isLinux ([
     gtk3
-    webkitgtk_4_1
+    webkitgtk
     glib-networking # TLS GIO module for the webview
     gsettings-desktop-schemas # GTK file chooser aborts without schemas
     dbus # keyring's Secret Service backend
@@ -251,6 +282,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
       --run ${lib.escapeShellArg nvidiaDmabufWorkaround}
   '';
 
+  # The WebKitGTK this build links, so it can be built on its own:
+  # `nix build .#quark-webrtc.webkitgtk`.
+  passthru = { inherit webkitgtk; };
+
   meta = {
     description = manifest.description;
     homepage = manifest.homepage;
@@ -258,4 +293,16 @@ rustPlatform.buildRustPackage (finalAttrs: {
     mainProgram = "quark";
     platforms = lib.platforms.linux ++ lib.platforms.darwin;
   };
+}
+# Fork spike (PATCHES.md, "WebRTC spike"). Kept in one block so the default
+# build's attributes are the ones above and nothing else.
+// lib.optionalAttrs withWebRTC {
+  # Read by vite.config.ts: also bundle the test page.
+  preBuild = "export QUARK_WEBRTC_SPIKE=1";
+
+  # WebKit captures the screen, and the camera when the portal offers one, with
+  # `pipewiresrc`. PipeWire's GStreamer plugin is in none of the gst_all_1 sets.
+  preFixup = ''
+    gappsWrapperArgs+=(--prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${pipewire}/lib/gstreamer-1.0")
+  '';
 })

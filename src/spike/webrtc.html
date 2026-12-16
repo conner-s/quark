@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!-- WebRTC spike: fork-only and throwaway (PATCHES.md, src-tauri/src/calls.rs).
+     Not part of the app. Vite bundles it only when QUARK_WEBRTC_SPIKE is set,
+     and nothing in the app links here. The app's CSP applies, so no inline
+     script or style. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Quark WebRTC spike</title>
+    <link rel="stylesheet" href="./webrtc.css" />
+  </head>
+  <body>
+    <h1>WebRTC spike</h1>
+
+    <div class="row">
+      <label>my stream <input id="mine" spellcheck="false" /></label>
+      <label>their stream <input id="theirs" spellcheck="false" /></label>
+      <label>password <input id="password" spellcheck="false" placeholder="VDO.Ninja's default" /></label>
+      <label><input id="verbose" type="checkbox" /> SDK debug log</label>
+    </div>
+
+    <div class="row">
+      <button id="start">Start</button>
+      <button id="view" disabled>View again</button>
+      <button id="screen">Share screen</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+
+    <div class="row">
+      <label class="grow">other side <input id="link" readonly /></label>
+      <button id="copy">Copy</button>
+    </div>
+
+    <div class="videos">
+      <figure>
+        <video id="local" autoplay muted playsinline></video>
+        <figcaption>local (muted here)</figcaption>
+      </figure>
+      <div id="remote" class="videos"></div>
+    </div>
+
+    <pre id="stats"></pre>
+    <pre id="log"></pre>
+
+    <script type="module" src="./webrtc.ts"></script>
+  </body>
+</html>
