@@ -22,6 +22,44 @@ Last reconciled against `upstream/main` on **2026-12-08** (`dc818ec`, v0.24.0 â€
 | *(tip of `integration`)* | `PATCHES.md`, `CONTRIBUTING-FORK.md` | This file and the fork workflow guide | They document *our relationship to upstream*, which is meaningless in the upstream repository. Deliberately listed without a SHA: the commit is near the tip of `integration` and its SHA changes on every rebase. | 2026-08-10 |
 | *(tip of `integration`)* | `CLAUDE.md` | Fork-layout section, plus fork notes on the branching, versioning and macOS-build instructions | Same reason â€” it describes the fork's branch topology. **Kept as its own commit** because unlike the two files above, `CLAUDE.md` is upstream-owned and upstream edits it. Isolating it means resolving one small commit rather than untangling it from the fork-only docs. Re-checked 2026-11-23: upstream did not touch `CLAUDE.md` in `acc2f41..8b5106e`. | 2026-08-11 |
 
+## WebRTC spike (carried, throwaway)
+
+Step 1 of calls: prove that Quark's webview can send and receive audio and video on Linux.
+A test page in its own window publishes the camera and microphone and views a second
+stream through the VDO.Ninja SDK, with a browser on vdo.ninja as the other side. No Matrix
+events and no call UI. **Source branch: `spike/webrtc` (`0fc3446`), cut from `integration`
+and not folded into it yet.** Added 2026-12-16.
+
+**Why it is not upstreamable:** it is an experiment, it needs a WebKitGTK that no binary
+cache has, and it pulls in a third-party SDK. Delete it once the calls design is settled.
+Whatever calls become goes upstream as its own `feat/*` branch, cut from `upstream/main`.
+
+Off by default, twice over: the Nix package builds it only with `withWebRTC = true`
+(cargo feature `webrtc-spike`), and such a build opens the test window only when started
+with `QUARK_WEBRTC_SPIKE=1`.
+
+| Files | What |
+| --- | --- |
+| `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses. |
+| `nix/package.nix` | `withWebRTC`, `librice ? null` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block. **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
+| `flake.nix` | `packages.quark-webrtc`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
+| `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
+| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts` | One hook each: the `webrtc-spike` feature; `mod calls` and `calls::setup` before `devtools::apply`; the page as a second Vite input when `QUARK_WEBRTC_SPIKE` is set at build time. |
+
+Every file but the two new paths is upstream-owned, so a sync can conflict on any of the
+hooks. The `pnpmDeps` hash will conflict whenever upstream or `feat/code-highlighting`
+changes dependencies: regenerate it (`lib.fakeHash`, then `nix build .#quark.pnpmDeps`).
+
+Build and run, with a nixpkgs that has `librice` (nixos-26.11 or newer):
+
+```bash
+nix build .#quark-webrtc --override-input nixpkgs nixpkgs   # rebuilds WebKitGTK (big-parallel)
+QUARK_WEBRTC_SPIKE=1 ./result/bin/quark                     # quit any running Quark first
+```
+
+To drop it: delete `src-tauri/src/calls.rs` and `src/spike/`, revert the hooks,
+`pnpm remove @vdoninja/sdk`, and put the `pnpmDeps` hash back.
+
 ## Retired carried patches
 
 | Was | What | Why it is gone |
