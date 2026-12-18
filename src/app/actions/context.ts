@@ -513,13 +513,40 @@ export function replyPreviewFor(
   return _replyPreviewCache.get(parentId) ?? { eventId: parentId, senderName: "", body: "", state: "loading" };
 }
 
-/** Map a Matrix `msgtype` to the renderer's message kind. */
-function _messageTypeOf(e: TimelineEvent): "text" | "image" | "sticker" | "video" | "file" {
-  if (e.msg_type === "m.image") return "image";
-  if (e.msg_type === "m.sticker") return "sticker";
-  if (e.msg_type === "m.video") return "video";
-  if (e.msg_type === "m.file") return "file";
-  return "text";
+/** Canonical types also give the media server an extension for unnamed audio. */
+function audioMimeType(filename: string, mime: string | null): string | undefined {
+  switch (mime?.split(";", 1)[0].trim().toLowerCase()) {
+    case "audio/mpeg": case "audio/mp3": case "audio/x-mp3": return "audio/mpeg";
+    case "audio/wav": case "audio/wave": case "audio/x-wav": case "audio/vnd.wave": return "audio/wav";
+    case "audio/flac": case "audio/x-flac": return "audio/flac";
+  }
+  switch (/\.(mp3|wav|flac)$/i.exec(filename)?.[1].toLowerCase()) {
+    case "mp3": return "audio/mpeg";
+    case "wav": return "audio/wav";
+    case "flac": return "audio/flac";
+  }
+}
+
+/** Both panels use the same attachment name, type and on-demand media source. */
+function messageMedia(e: TimelineEvent, body: string): Pick<ThreadMessageData, "type" | "mediaUrl" | "mediaAlt" | "mediaMimeType"> {
+  // With an MSC2530 caption the body is the caption. Otherwise use the body
+  // after stripping any rich-reply fallback.
+  const mediaAlt = e.filename ?? body;
+  let mediaUrl = e.media_url ?? undefined;
+  let mediaMimeType = e.media_mimetype ?? undefined;
+  let type: ThreadMessageData["type"] = "text";
+  if (e.msg_type === "m.image" || e.msg_type === "m.sticker") {
+    type = e.msg_type === "m.image" ? "image" : "sticker";
+    if (mediaUrl) mediaUrl = _messageMediaCache.get(mediaUrl) ?? mediaUrl;
+  } else if (e.msg_type === "m.video") {
+    type = "video";
+  } else if (e.msg_type === "m.file" || e.msg_type === "m.audio") {
+    // Quark uploads audio as m.file. Other clients may use m.audio.
+    const audio = audioMimeType(mediaAlt, e.media_mimetype);
+    type = audio ? "audio" : "file";
+    if (audio) mediaMimeType = audio;
+  }
+  return { type, mediaUrl, mediaAlt, mediaMimeType };
 }
 
 /**
@@ -532,8 +559,6 @@ function _messageTypeOf(e: TimelineEvent): "text" | "image" | "sticker" | "video
  * would have done the same for every field added since.
  */
 export function timelineEventToMessage(e: TimelineEvent, allEvents?: TimelineEvent[], threadRootCounts?: Map<string, ThreadTally>): MessageData {
-  const msgType = _messageTypeOf(e);
-
   // Looked up in the page being mapped *and* the whole loaded buffer: a page
   // from forward/backward pagination rarely contains the original of a reply
   // that sits near its edge, and looking in the page alone dropped the banner.
@@ -555,11 +580,6 @@ export function timelineEventToMessage(e: TimelineEvent, allEvents?: TimelineEve
     ? stripReplyFallback(e.body, e.formatted_body ?? undefined)
     : { body: e.body, htmlBody: e.formatted_body ?? undefined };
 
-  // Prefer an already-fetched blob URL so cached images paint instantly on a
-  // revisit; otherwise pass the raw mxc:// and let _downloadMessageImages swap.
-  const mediaUrl =
-    (e.media_url ? _messageMediaCache.get(e.media_url) : undefined) ?? e.media_url ?? undefined;
-
   return {
     id: e.event_id,
     senderId: e.sender,
@@ -569,17 +589,7 @@ export function timelineEventToMessage(e: TimelineEvent, allEvents?: TimelineEve
     timestamp: new Date(e.timestamp).toISOString(),
     body: displayBody,
     htmlBody: displayHtml,
-    type: msgType,
-    mediaUrl,
-    // The file's name, which is what alt text, a video's label and a download
-    // name all actually want. `body` is only the filename on an uncaptioned
-    // upload; with a caption it *is* the caption, so using it here announced a
-    // captioned image as its caption — twice, since the caption is also drawn
-    // beneath it — and labelled a captioned video with the caption rather than
-    // the file it plays. Falls back to the stripped body, not the raw one, so a
-    // rich-reply quote in the body does not become the alt text (#48).
-    mediaAlt: e.filename ?? displayBody,
-    mediaMimeType: e.media_mimetype ?? undefined,
+    ...messageMedia(e, displayBody),
     mediaWidth: e.media_width ?? undefined,
     mediaHeight: e.media_height ?? undefined,
     caption: e.caption ?? undefined,
@@ -629,11 +639,6 @@ export function timelineEventToThreadMessage(
   const { body, htmlBody } = e.in_reply_to
     ? stripReplyFallback(e.body, e.formatted_body ?? undefined)
     : { body: e.body, htmlBody: e.formatted_body ?? undefined };
-  // Prefer an already-fetched blob URL so revisiting a thread paints cached
-  // media instantly, exactly as the main-timeline mapper does; otherwise pass
-  // the raw mxc:// through for _downloadMessageImages to swap.
-  const mediaUrl =
-    (e.media_url ? _messageMediaCache.get(e.media_url) : undefined) ?? e.media_url ?? undefined;
   return {
     id: e.event_id,
     senderId: e.sender,
@@ -642,12 +647,9 @@ export function timelineEventToThreadMessage(
     timestamp: new Date(e.timestamp).toISOString(),
     body,
     htmlBody,
-    type: _messageTypeOf(e),
-    mediaUrl,
-    mediaAlt: e.filename ?? body,
+    ...messageMedia(e, body),
     caption: e.caption ?? undefined,
     captionHtml: e.caption_formatted ?? undefined,
-    mediaMimeType: e.media_mimetype ?? undefined,
     mediaEncryptionInfo: e.media_encryption_info ?? undefined,
     mediaThumbnailUrl: e.media_thumbnail_url ?? undefined,
     mediaThumbnailEncryptionInfo: e.media_thumbnail_encryption_info ?? undefined,
@@ -758,15 +760,12 @@ export async function resolveUserStatus(userId: string): Promise<string | null> 
 
 // ── Shared media/avatar/emoji download helpers ─────────────────────────────────
 
-/** Download mxc:// image/sticker content and swap in data URLs once ready.
- * Video and audio are intentionally excluded — they are loaded on demand
- * via the `quark:open-video` event to avoid crashing WebKit on systems
- * without GStreamer. */
+/** Only images and stickers render eagerly. Playback and file saving need
+ * the original mxc:// URL and download on demand, including audio in m.file. */
 export function _downloadMessageImages(events: TimelineEvent[], timeline: { updateMessageMedia(id: string, dataUrl: string): void }): void {
   for (const e of events) {
-    if (!e.media_url || !e.media_url.startsWith("mxc://")) continue;
-    // Skip video/audio — handled lazily on click
-    if (e.msg_type === "m.video" || e.msg_type === "m.audio") continue;
+    if (e.msg_type !== "m.image" && e.msg_type !== "m.sticker") continue;
+    if (!e.media_url?.startsWith("mxc://")) continue;
     const eventId = e.event_id;
     const mxc = e.media_url;
     // Already fetched this session → apply the cached blob URL synchronously

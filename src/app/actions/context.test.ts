@@ -14,6 +14,7 @@ import {
   timelineEventToMessage,
   timelineEventToThreadMessage,
   _messageMediaCache,
+  _downloadMessageImages,
   _emojiImageCache,
   _shortcodeToMxcByRoom,
   _shortcodeToMxcEverywhere,
@@ -401,6 +402,44 @@ describe("timelineEventToMessage", () => {
     expect(timelineEventToMessage(makeEvent({ msg_type: "m.file" })).type).toBe("file");
     expect(timelineEventToMessage(makeEvent({ msg_type: "m.text" })).type).toBe("text");
     expect(timelineEventToMessage(makeEvent({ msg_type: "m.notice" })).type).toBe("text");
+  });
+
+  it.each([
+    ["m.file", "take.WAV", null, "audio/wav"],
+    ["m.file", "track.mp3", "application/octet-stream", "audio/mpeg"],
+    ["m.audio", "mix.FlAc", null, "audio/flac"],
+    ["m.audio", "recording", "audio/x-wav", "audio/wav"],
+    ["m.audio", "clip", "audio/mpeg", "audio/mpeg"],
+    ["m.file", "concert", "audio/x-flac", "audio/flac"],
+  ])("maps %s %s to playable audio in both panels", (msg_type, filename, media_mimetype, expected) => {
+    const event = makeEvent({
+      msg_type, filename, media_mimetype, body: "listen", caption: "listen",
+      media_url: "mxc://x/song", media_encryption_info: "encrypted",
+    });
+    for (const msg of [timelineEventToMessage(event), timelineEventToThreadMessage(event)]) {
+      expect(msg).toMatchObject({
+        type: "audio", mediaAlt: filename, mediaMimeType: expected, caption: "listen",
+        mediaUrl: "mxc://x/song", mediaEncryptionInfo: "encrypted",
+      });
+    }
+  });
+
+  it("uses an uncaptioned filename in the body, and never a caption or ordinary text", () => {
+    const file = makeEvent({ msg_type: "m.file", body: "sample.mp3", media_url: "mxc://x/sample" });
+    expect(timelineEventToMessage(file).type).toBe("audio");
+    expect(timelineEventToMessage({ ...file, filename: "archive.zip" }).type).toBe("file");
+    expect(timelineEventToMessage({ ...file, body: "sample.mp3.zip" }).type).toBe("file");
+    expect(timelineEventToMessage({ ...file, msg_type: "m.text" }).type).toBe("text");
+    expect(timelineEventToMessage({ ...file, msg_type: "m.audio", body: "other.ogg" }).type).toBe("file");
+  });
+
+  it("keeps the original mxc URL for audio even when the image cache has an entry", () => {
+    const media_url = "mxc://x/cached-track";
+    _messageMediaCache.set(media_url, "blob:cached", 10);
+    const event = makeEvent({ msg_type: "m.file", body: "take.wav", media_url });
+    _downloadMessageImages([event], { updateMessageMedia: () => { throw new Error("unexpected image load"); } });
+    expect(timelineEventToMessage(event).mediaUrl).toBe(media_url);
+    expect(timelineEventToThreadMessage(event).mediaUrl).toBe(media_url);
   });
 
   it("flags own messages by comparing against AppState.ownUserId", () => {

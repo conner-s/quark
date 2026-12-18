@@ -287,7 +287,7 @@ describe("ThreadView", () => {
       view.open(ROOT);
       view.setReplies([msg({ id: "$v", type: "video", mediaUrl: "mxc://x/v", mediaAlt: "clip.mp4" })]);
       let failed = false;
-      view.showInlineVideo("$v", "http://127.0.0.1/clip", () => { failed = true; });
+      view.showInlineMedia("$v", "video", "http://127.0.0.1/clip", () => { failed = true; });
       const video = view.getMessageEl("$v")!.querySelector<HTMLVideoElement>("video.message__video");
       expect(failed).toBe(false);
       expect(video?.getAttribute("src")).toBe("http://127.0.0.1/clip");

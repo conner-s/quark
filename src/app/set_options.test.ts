@@ -39,6 +39,7 @@ describe("applySetOptions", () => {
       { name: "vim_mode", value: false }, // general
       { name: "timeline_limit", value: 42 }, // sync
       { name: "cache_size_mb", value: 123 }, // media
+      { name: "inline_audio", value: false },
       { name: "gif_provider", value: "giphy" }, // gif
       { name: "shortcode_autocomplete", value: false }, // emoji
       { name: "home_dm_limit", value: 7 }, // home
@@ -46,6 +47,8 @@ describe("applySetOptions", () => {
     expect(out.general.vim_mode).toBe(false);
     expect(out.sync.timeline_limit).toBe(42);
     expect(out.media.cache_size_mb).toBe(123);
+    expect(out.media.inline_audio).toBe(false);
+    expect(out.media.inline_video).toBe(true);
     expect(out.gif.provider).toBe("giphy");
     expect(out.emoji.shortcode_autocomplete).toBe(false);
     expect(out.home.dm_limit).toBe(7);

@@ -253,11 +253,10 @@ export interface MessageData {
   body: string;
   /** Optional HTML body (rendered into innerHTML safely via a template) */
   htmlBody?: string;
-  /** Message type: "text" | "image" | "video" | "sticker" | "file" | "system" */
-  type?: "text" | "image" | "video" | "sticker" | "file" | "system";
-  /** URL for image / sticker messages (mxc:// for video) */
+  type?: "text" | "image" | "video" | "audio" | "sticker" | "file" | "system";
+  /** URL for image / sticker messages (mxc:// for audio, video and files) */
   mediaUrl?: string;
-  /** Alt text for image / sticker messages; filename for video */
+  /** Alt text for image / sticker messages; filename for audio, video and files */
   mediaAlt?: string;
   /** Natural pixel dimensions of the image — used to reserve layout space before src loads */
   mediaWidth?: number;
@@ -270,7 +269,7 @@ export interface MessageData {
    * `:shortcode:` (#84).
    */
   captionHtml?: string;
-  /** MIME type for media messages (used for video canPlayType check) */
+  /** MIME type for media messages */
   mediaMimeType?: string;
   /** JSON-serialized EncryptedFile for E2EE video/audio; absent for plain media */
   mediaEncryptionInfo?: string;
@@ -376,27 +375,19 @@ function buildTimeSeparator(isoString: string): HTMLElement {
   return el;
 }
 
-/**
- * Build a click-to-play affordance for video messages.
- * Dispatches `quark:open-video` when activated so actions.ts can decide
- * whether to play inline (GStreamer available) or open externally.
- * If `thumbnailMxcUrl` is provided the thumbnail is loaded async and shown.
- */
-export function buildVideoAffordance(
-  mxcUrl?: string,
-  filename?: string,
-  mimeType?: string,
-  encryptionInfo?: string,
-  thumbnailMxcUrl?: string,
-  thumbnailEncryptionInfo?: string,
-): HTMLElement {
+/** Shared click-to-play control for the timeline and thread sheet. */
+export function buildMediaAffordance(kind: "audio" | "video", msg: MessageData): HTMLElement {
+  const { mediaUrl: mxcUrl, mediaMimeType: mimeType, mediaEncryptionInfo: encryptionInfo } = msg;
+  const filename = msg.mediaAlt ?? msg.body;
+  const detail = { mxcUrl, filename, mimeType, encryptionInfo };
   const el = document.createElement("div");
-  el.className = "message__video-affordance";
+  el.className = `message__${kind}-affordance`;
   el.setAttribute("role", "button");
   el.setAttribute("tabindex", "0");
-  el.title = "Click to play video";
+  el.title = `Click to play ${kind}`;
+  el.setAttribute("aria-label", `Play ${filename || kind}`);
 
-  if (thumbnailMxcUrl) {
+  if (kind === "video" && msg.mediaThumbnailUrl) {
     const thumbWrap = document.createElement("div");
     thumbWrap.className = "message__video-affordance-thumb";
     const thumbImg = document.createElement("img");
@@ -416,39 +407,56 @@ export function buildVideoAffordance(
 
     // Load thumbnail async
     void invoke<{ data_base64: string; mime_type: string }>("download_media", {
-      mxcUrl: thumbnailMxcUrl,
+      mxcUrl: msg.mediaThumbnailUrl,
       thumbnail: true,
       thumbnailWidth: 160,
       thumbnailHeight: 90,
-      encryptionInfo: thumbnailEncryptionInfo ?? null,
+      encryptionInfo: msg.mediaThumbnailEncryptionInfo ?? null,
     }).then((dl) => {
       thumbImg.src = createBlobUrl(dl.data_base64, dl.mime_type);
     }).catch(() => { /* thumbnail failed to load — affordance still works */ });
   } else {
     const icon = document.createElement("span");
-    icon.className = "message__video-affordance-icon";
+    icon.className = "message__play-icon";
     icon.textContent = "▶";
     icon.setAttribute("aria-hidden", "true");
     el.appendChild(icon);
   }
 
   const label = document.createElement("span");
-  label.className = "message__video-affordance-label";
-  label.textContent = filename || "video";
+  label.className = "message__play-label";
+  label.textContent = filename || kind;
   el.appendChild(label);
 
   const activate = () => {
-    el.dispatchEvent(new CustomEvent("quark:open-video", {
-      bubbles: true,
-      detail: { mxcUrl, filename, mimeType, encryptionInfo },
-    }));
+    if (el.getAttribute("aria-busy") === "true") return;
+    el.dispatchEvent(new CustomEvent(`quark:open-${kind}`, { bubbles: true, detail }));
   };
   el.addEventListener("click", activate);
   el.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      activate();
+    }
   });
 
-  return el;
+  if (kind === "video") return el;
+
+  // An audio file still needs its original save action, even during playback.
+  const wrap = document.createElement("div");
+  wrap.className = "message__audio-row";
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "message__audio-save";
+  save.textContent = "↓";
+  save.title = `Save ${filename || "audio"}`;
+  save.setAttribute("aria-label", save.title);
+  save.addEventListener("click", () => {
+    save.dispatchEvent(new CustomEvent("quark:open-file", { bubbles: true, detail }));
+  });
+  wrap.append(el, save);
+  return wrap;
 }
 
 /** Placeholder text for a reply preview whose original isn't loaded yet. */
@@ -456,44 +464,43 @@ const REPLY_LOADING_TEXT = "loading original message…";
 /** Text for a reply preview whose original could not be fetched. */
 const REPLY_UNAVAILABLE_TEXT = "original message unavailable";
 
-/**
- * Swap a message row's video affordance for an inline `<video>` playing `src`.
- * Shared by the timeline and the thread sheet (see `Timeline.showInlineVideo`).
- * Calls `onError` when there is no row or affordance, or when the media fails
- * to decode — the affordance is restored and the caller opens it externally.
- */
-export function playVideoInline(
+/** Restore the play control on decode failure so the user can retry. */
+export function playMediaInline(
   msgEl: HTMLElement | null,
+  kind: "audio" | "video",
   src: string,
   onError?: (detail?: string) => void,
 ): void {
-  if (!msgEl) { onError?.(); return; }
-  const aff = msgEl.querySelector<HTMLElement>(".message__video-affordance");
+  const aff = msgEl?.querySelector<HTMLElement>(`.message__${kind}-affordance`);
   if (!aff) { onError?.(); return; }
 
-  const video = document.createElement("video");
-  video.className = "message__video";
-  video.controls = true;
-  video.autoplay = true;
-  video.preload = "metadata";
-  // Reuse the affordance's already-loaded thumbnail as the poster so there's
-  // no black flash while metadata loads.
-  const thumb = aff.querySelector<HTMLImageElement>(".message__video-affordance-thumb-img");
-  if (thumb?.src) video.poster = thumb.src;
-  video.src = src;
-
-  // A decode/codec failure restores the affordance and lets the caller open
-  // the file externally. (A rejected autoplay promise is NOT an error — the
-  // controls stay and the user can press play — so we don't fall back on it.)
-  video.addEventListener("error", () => {
-    const e = video.error;
-    const detail = `code=${e?.code ?? "?"} msg="${e?.message ?? ""}" net=${video.networkState} ready=${video.readyState}`;
-    video.replaceWith(aff);
+  const player: HTMLMediaElement = document.createElement(kind);
+  player.className = `message__${kind}`;
+  player.controls = true;
+  player.autoplay = true;
+  player.preload = "metadata";
+  player.setAttribute("aria-label", aff.querySelector(".message__play-label")?.textContent || kind);
+  if (player instanceof HTMLVideoElement) {
+    const thumb = aff.querySelector<HTMLImageElement>(".message__video-affordance-thumb-img");
+    if (thumb?.src) player.poster = thumb.src;
+  }
+  // Let the native player handle seeking and play/pause before vim shortcuts.
+  player.addEventListener("keydown", (e) => {
+    if ([" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) e.stopPropagation();
+  });
+  player.addEventListener("error", () => {
+    const e = player.error;
+    const detail = `code=${e?.code ?? "?"} msg="${e?.message ?? ""}" net=${player.networkState} ready=${player.readyState}`;
+    player.replaceWith(aff);
     onError?.(detail);
   }, { once: true });
 
-  aff.replaceWith(video);
-  video.play?.().catch(() => { /* autoplay blocked by platform policy; user can press play */ });
+  player.src = src;
+  const focused = document.activeElement === aff;
+  aff.replaceWith(player);
+  if (focused) player.focus({ preventScroll: true });
+  // If autoplay is blocked the native controls remain available.
+  void player.play().catch(() => {});
 }
 
 /**
@@ -647,10 +654,9 @@ function buildMessageElement(msg: MessageData): HTMLElement {
     row.appendChild(img);
     // Render the media caption (MSC2530) beneath the image, when present.
     appendCaption(row, "message__body", msg.caption, msg.captionHtml);
-  } else if (type === "video") {
-    row.classList.add("message--video");
-    const aff = buildVideoAffordance(msg.mediaUrl, msg.mediaAlt, msg.mediaMimeType, msg.mediaEncryptionInfo, msg.mediaThumbnailUrl, msg.mediaThumbnailEncryptionInfo);
-    row.appendChild(aff);
+  } else if (type === "video" || type === "audio") {
+    row.classList.add(`message--${type}`);
+    row.appendChild(buildMediaAffordance(type, msg));
     // MSC2530 captions ride on any media type, not only images.
     appendCaption(row, "message__body", msg.caption, msg.captionHtml);
   } else if (type === "sticker") {
@@ -2448,19 +2454,9 @@ export class Timeline {
     if (!img.complete) img.addEventListener("load", settle, { once: true });
   }
 
-  /**
-   * Replace the video affordance for `eventId` with an inline `<video>` player
-   * that streams from `src` — a loopback media-server URL backed by a decrypted
-   * temp file. WebKit streams it with HTTP Range support, so playback is
-   * seekable and never loads the whole file into memory.
-   *
-   * If the media can't be loaded/decoded, the affordance is restored and
-   * `onError` is invoked so the caller can fall back to the external player.
-   */
-  showInlineVideo(eventId: string, src: string, onError?: (detail?: string) => void): void {
-    // Not in this timeline's DOM — fall back to the external player rather
-    // than dead-ending. (A thread reply plays in the thread sheet's own row.)
-    playVideoInline(this.getMessageElementById(eventId), src, onError);
+  /** Swap the clicked row's play control for a seekable native player. */
+  showInlineMedia(eventId: string, kind: "audio" | "video", src: string, onError?: (detail?: string) => void): void {
+    playMediaInline(this.getMessageElementById(eventId), kind, src, onError);
   }
 
   /**

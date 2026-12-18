@@ -1579,6 +1579,7 @@ pub async fn open_media_externally(
     mxc_url: String,
     encryption_info: Option<String>,
     filename: Option<String>,
+    mime_type: Option<String>,
 ) -> Result<(), String> {
     // Re-use the download+write logic from save_media_to_temp.
     // We inline the call rather than calling the command directly because
@@ -1596,7 +1597,7 @@ pub async fn open_media_externally(
         )
         .await?;
 
-        write_media_to_temp(&mxc_url, &dl, filename.as_deref(), None)?
+        write_media_to_temp(&mxc_url, &dl, filename.as_deref(), mime_type.as_deref())?
     };
 
     // Open with the platform default handler.

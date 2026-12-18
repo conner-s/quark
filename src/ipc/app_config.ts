@@ -38,6 +38,7 @@ export interface MediaConfig {
   auto_load_images: boolean;
   /** Play videos inline in the timeline; when false, videos open in the external player. */
   inline_video: boolean;
+  inline_audio: boolean;
   max_image_width: number;
   max_image_height: number;
   sticker_max_size: number;
@@ -125,7 +126,7 @@ export interface AppConfig {
 export const DEFAULT_APP_CONFIG: AppConfig = {
   general: { theme: "phosphor", notifications: true, confirm_redact: true, icon_radius: "50%", vim_mode: true, send_read_receipts: true, show_read_receipts: true, send_typing_notifications: true, prompt_session_verification: true, send_key_behavior: "auto" },
   sync: { timeline_limit: 50 },
-  media: { auto_load_images: true, inline_video: true, max_image_width: 600, max_image_height: 400, sticker_max_size: 256, cache_size_mb: 500 },
+  media: { auto_load_images: true, inline_video: true, inline_audio: true, max_image_width: 600, max_image_height: 400, sticker_max_size: 256, cache_size_mb: 500 },
   gif: { provider: "klipy", api_key: "", rating: "pg", cache_results: true },
   emoji: { shortcode_autocomplete: true, autocomplete_min_chars: 2 },
   home: { dm_limit: 12 },

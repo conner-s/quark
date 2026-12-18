@@ -20,7 +20,7 @@
 import { createReactionBar, type ReactionGroup, type ReactionHoverDetail } from "./Reactions.js";
 import { attachLongPress } from "../app/long_press.js";
 import { appendCaption, buildFileAffordance, renderMessageText } from "./message_body.js";
-import { buildReplyPreview, buildVideoAffordance, playVideoInline, selectionWithin, type MessageMenuRequest, type ReplyPreviewData } from "./Timeline.js";
+import { buildReplyPreview, buildMediaAffordance, playMediaInline, selectionWithin, type MessageMenuRequest, type ReplyPreviewData } from "./Timeline.js";
 import { TimelineSplit, type SplitHost } from "./thread_split.js";
 import { paintUserColor } from "../app/user_colors.js";
 import { UserListCard, type UserResolvers } from "./UserListCard.js";
@@ -34,7 +34,7 @@ export interface ThreadMessageData {
   timestamp: string;
   body: string;
   htmlBody?: string;
-  type?: "text" | "image" | "video" | "sticker" | "file";
+  type?: "text" | "image" | "video" | "audio" | "sticker" | "file";
   mediaUrl?: string;
   mediaAlt?: string;
   mediaMimeType?: string;
@@ -210,7 +210,7 @@ export class ThreadView {
     this._sheetEl.addEventListener("click", (e) => {
       this._onFocus?.();
       const target = e.target as HTMLElement;
-      if (target.closest(".reply-preview, button, a, .message__video-affordance, .message__file-affordance")) return;
+      if (target.closest(".reply-preview, button, a, audio, video, .message__audio-affordance, .message__video-affordance, .message__file-affordance")) return;
       if (
         target instanceof HTMLImageElement &&
         (target.classList.contains("thread-view__message-image") ||
@@ -476,9 +476,8 @@ export class ThreadView {
     return this._scrollEl.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(eventId)}"]`);
   }
 
-  /** Play a video row inline, as the timeline does (`playVideoInline`). */
-  showInlineVideo(eventId: string, src: string, onError?: (detail?: string) => void): void {
-    playVideoInline(this.getMessageEl(eventId), src, onError);
+  showInlineMedia(eventId: string, kind: "audio" | "video", src: string, onError?: (detail?: string) => void): void {
+    playMediaInline(this.getMessageEl(eventId), kind, src, onError);
   }
 
   hasMessage(eventId: string): boolean {
@@ -722,11 +721,8 @@ export class ThreadView {
       img.loading = "lazy";
       row.appendChild(img);
       appendCaption(row, "thread-view__message-body", msg.caption, msg.captionHtml);
-    } else if (type === "video") {
-      row.appendChild(buildVideoAffordance(
-        msg.mediaUrl, msg.mediaAlt, msg.mediaMimeType, msg.mediaEncryptionInfo,
-        msg.mediaThumbnailUrl, msg.mediaThumbnailEncryptionInfo,
-      ));
+    } else if (type === "video" || type === "audio") {
+      row.appendChild(buildMediaAffordance(type, msg));
       appendCaption(row, "thread-view__message-body", msg.caption, msg.captionHtml);
     } else if (type === "file") {
       // mediaAlt over body: on a captioned upload the body is the caption,

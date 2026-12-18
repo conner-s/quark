@@ -2413,13 +2413,20 @@ The sanitizer (`src-tauri/src/matrix/html.rs`) narrows `<code class>` to its
   outside the hideable stack because one that is `display: none` while idle
   announces nothing when it returns.
 - **Thread media (MSC2530 in threads).** The thread timeline is built by the
-  same converter as the main timeline, so a reply carrying an image, video,
+  same converter as the main timeline, so a reply carrying an image, video, audio,
   sticker or file arrives with its media fields and caption intact. It was
   previously assembled by a separate hand-rolled converter that hardcoded
   `m.text` and dropped every media field, which is why media in a thread used to
   render as a bare filename line.
 - Hovering a message reveals the exact send time (HH:MM:SS) in the action bar;
   its tooltip (and the header timestamps') shows the full localized date
+- **Inline audio playback.** WAV, MP3 and FLAC attachments in `m.audio` and
+  `m.file` messages play in the timeline and thread panel. Quark recognizes
+  the filename extension or declared MIME type. Pressing play downloads and
+  decrypts the file on demand and shows native audio controls. The adjacent
+  save button remains available. Audio uses the same seekable transport and
+  external-player fallback as video. **Settings → Media → Play audio inline**
+  (`inline_audio`, on by default) controls audio independently of video.
 - Inline video playback — `m.video` plays inline and seekable: a loopback HTTP server (Range requests, random path token) on Linux/WebKitGTK and Android, the asset protocol on macOS/Windows/iOS; graceful fallback to the external player on decode failure. Android can't use the asset protocol: its WebView serves only the first range of an intercepted response, so every follow-up range request fails and the player spins until it gives up (#130). Release builds refuse cleartext except to `127.0.0.1` (`res/xml/network_security_config.xml`); debug builds override that to keep `tauri android dev`'s LAN dev server reachable
 - Sticker rendering (larger than emoji, centered)
 - Image uploads with thumbnail generation

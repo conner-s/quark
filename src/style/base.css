@@ -1979,13 +1979,33 @@ body.quark-room-dragging * {
   margin-top: 4px;
 }
 
-/* ── Video messages ──────────────────────────────────────────────────────── */
+/* ── Audio and video messages ────────────────────────────────────────────── */
 
+.message--audio,
 .message--video {
   padding-left: 8px;
 }
 
-/* Click-to-play affordance (shown before the user opens the video) */
+/* The save button stays available when the play button becomes a player. */
+.message__audio-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 400px;
+}
+
+.message__audio {
+  min-width: 0;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.message__audio-save {
+  flex: none;
+}
+
+.message__audio-save,
+.message__audio-affordance,
 .message__video-affordance {
   display: inline-flex;
   align-items: center;
@@ -1996,22 +2016,22 @@ body.quark-room-dragging * {
   border-radius: 2px;
   cursor: pointer;
   user-select: none;
-  max-width: 400px;
+  max-width: min(400px, 100%);
+  min-width: 0;
   color: var(--fg);
   background: var(--surface-subtle);
   font-family: inherit;
   font-size: inherit;
 }
 
-.message__video-affordance:hover,
-.message__video-affordance:focus-visible {
+:is(.message__audio-save, .message__audio-affordance, .message__video-affordance):is(:hover, :focus-visible) {
   border-color: var(--accent-primary);
   color: var(--accent-primary);
   outline: none;
 }
 
 /* Loading state: animated progress sweep across the background */
-.message__video-affordance--loading {
+:is(.message__audio-affordance, .message__video-affordance)[aria-busy="true"] {
   position: relative;
   overflow: hidden;
   pointer-events: none;
@@ -2019,7 +2039,7 @@ body.quark-room-dragging * {
   color: var(--accent-primary);
 }
 
-.message__video-affordance--loading::after {
+:is(.message__audio-affordance, .message__video-affordance)[aria-busy="true"]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -2030,21 +2050,21 @@ body.quark-room-dragging * {
     transparent 100%
   );
   opacity: 0.15;
-  animation: video-load-sweep 1.2s linear infinite;
+  animation: media-load-sweep 1.2s linear infinite;
   transform: translateX(-100%);
 }
 
-@keyframes video-load-sweep {
+@keyframes media-load-sweep {
   from { transform: translateX(-100%); }
   to   { transform: translateX(200%); }
 }
 
-.message__video-affordance-icon {
+.message__play-icon {
   font-size: 0.9em;
   opacity: 0.8;
 }
 
-.message__video-affordance-label {
+.message__play-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

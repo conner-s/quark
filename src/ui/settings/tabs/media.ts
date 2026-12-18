@@ -74,12 +74,18 @@ export const mediaTab: SettingsTab = {
       (v) => { draft = { ...draft, media: { ...draft.media, sticker_max_size: v } }; },
     ));
 
-    section.appendChild(controls.sectionTitle("Video"));
+    section.appendChild(controls.sectionTitle("Playback"));
 
     section.appendChild(controls.checkbox(
       "Play videos inline",
       draft.media.inline_video,
       (v) => { draft = { ...draft, media: { ...draft.media, inline_video: v } }; },
+    ));
+
+    section.appendChild(controls.checkbox(
+      "Play audio inline",
+      draft.media.inline_audio,
+      (v) => { draft = { ...draft, media: { ...draft.media, inline_audio: v } }; },
     ));
 
     section.appendChild(controls.sectionTitle("Cache"));

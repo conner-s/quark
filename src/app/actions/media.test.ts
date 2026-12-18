@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import type { AppComponents } from "../../ui/App.js";
 import type { SentMessage, TimelineEvent } from "../../ipc/types.js";
 
@@ -78,11 +78,15 @@ vi.mock("./live.js", () => ({
   showSentEvent: (...args: Parameters<typeof showSentEvent>) => showSentEvent(...args),
 }));
 
-import { sendStagedAttachments, attachFiles, readCopiedFiles, inlineVideoTransport } from "./media.js";
+import { sendStagedAttachments, attachFiles, readCopiedFiles, inlineMediaTransport, setupMessageActionHandlers } from "./media.js";
 import { attachmentKind, type StagedAttachment } from "../../ui/AttachmentTray.js";
 import { showError } from "../../ui/NotificationToast.js";
 import { setComponents, _shortcodeToMxcByRoom } from "./context.js";
 import { AppState } from "../state.js";
+import { Timeline } from "../../ui/Timeline.js";
+import { ThreadView } from "../../ui/ThreadView.js";
+import { DEFAULT_APP_CONFIG } from "../../ipc/app_config.js";
+import { getAppConfig, getPlatform, serveMedia, openMediaExternally } from "../../ipc/index.js";
 
 const stageAttachment = vi.fn<(file: Blob, filename?: string | null) => void>();
 const restoreStagedAttachments = vi.fn<(items: readonly StagedAttachment[]) => void>();
@@ -848,15 +852,105 @@ describe("readCopiedFiles", () => {
   });
 });
 
-describe("inlineVideoTransport", () => {
+describe("inlineMediaTransport", () => {
   it("streams from the loopback server where the asset protocol can't feed <video>", () => {
     // WebKitGTK can't read the asset protocol for <video>; Android's WebView
     // serves only the first range of it (#130).
-    expect(inlineVideoTransport("linux")).toBe("loopback");
-    expect(inlineVideoTransport("android")).toBe("loopback");
+    expect(inlineMediaTransport("linux")).toBe("loopback");
+    expect(inlineMediaTransport("android")).toBe("loopback");
   });
 
   it("uses the asset protocol where it works natively", () => {
-    for (const p of ["macos", "windows", "ios"]) expect(inlineVideoTransport(p)).toBe("asset");
+    for (const p of ["macos", "windows", "ios"]) expect(inlineMediaTransport(p)).toBe("asset");
+  });
+});
+
+describe("inline audio playback", () => {
+  const track = {
+    id: "$song", type: "audio" as const, senderName: "Alice", timestamp: "2024-01-01T12:00:00Z",
+    body: "Listen", caption: "Listen", mediaAlt: "take.flac", mediaMimeType: "audio/flac",
+    mediaUrl: "mxc://x/song", mediaEncryptionInfo: "encrypted",
+  };
+  let timeline: Timeline;
+  let threadView: ThreadView;
+  let row: HTMLElement;
+
+  beforeAll(setupMessageActionHandlers);
+  beforeEach(() => {
+    vi.stubGlobal("__TAURI_INTERNALS__", {});
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+    vi.mocked(getAppConfig).mockResolvedValue(DEFAULT_APP_CONFIG);
+    vi.mocked(getPlatform).mockResolvedValue("linux");
+    vi.mocked(serveMedia).mockResolvedValue("http://127.0.0.1/track.flac");
+    timeline = new Timeline();
+    threadView = new ThreadView();
+    setComponents({ timeline, threadView } as AppComponents);
+    document.body.append(timeline.getElement(), threadView.getElement());
+    timeline.setMessages([track]);
+    row = timeline.getMessageElementById(track.id)!;
+  });
+  afterEach(() => {
+    timeline.getElement().remove();
+    threadView.getElement().remove();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("loads once on keyboard activation and keeps the caption and save action", async () => {
+    const play = row.querySelector<HTMLElement>(".message__audio-affordance")!;
+    expect(play.textContent).toContain("take.flac");
+    expect(row.querySelector("audio")).toBeNull();
+    expect(serveMedia).not.toHaveBeenCalled();
+    play.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    play.click();
+    expect(play.getAttribute("aria-busy")).toBe("true");
+    await vi.waitFor(() => expect(row.querySelector("audio")).not.toBeNull());
+    const player = row.querySelector("audio")!;
+    expect(serveMedia).toHaveBeenCalledTimes(1);
+    expect(serveMedia).toHaveBeenCalledWith("mxc://x/song", "encrypted", "audio/flac", "take.flac");
+    expect(player.src).toBe("http://127.0.0.1/track.flac");
+    expect(player.controls).toBe(true);
+    expect(player.play).toHaveBeenCalledOnce();
+    expect(row.querySelector(".message__body")?.textContent).toBe("Listen");
+    const save = vi.fn();
+    row.addEventListener("quark:open-file", (e) => {
+      e.stopPropagation();
+      save((e as CustomEvent).detail);
+    });
+    row.querySelector<HTMLButtonElement>(".message__audio-save")!.click();
+    expect(save).toHaveBeenCalledWith({
+      mxcUrl: "mxc://x/song", filename: "take.flac", mimeType: "audio/flac", encryptionInfo: "encrypted",
+    });
+  });
+
+  it("plays in the clicked thread row and keeps controls when autoplay is blocked", async () => {
+    threadView.open(track);
+    const root = threadView.getMessageEl(track.id)!;
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new Error("autoplay blocked"));
+    root.querySelector<HTMLElement>(".message__audio-affordance")!.click();
+    await vi.waitFor(() => expect(root.querySelector("audio")?.controls).toBe(true));
+    expect(row.querySelector("audio")).toBeNull();
+    expect(openMediaExternally).not.toHaveBeenCalled();
+  });
+
+  it("restores the play button and falls back externally on a decode error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const play = row.querySelector<HTMLElement>(".message__audio-affordance")!;
+    play.click();
+    await vi.waitFor(() => expect(row.querySelector("audio")).not.toBeNull());
+    row.querySelector("audio")!.dispatchEvent(new Event("error"));
+    expect(row.contains(play)).toBe(true);
+    expect(play.hasAttribute("aria-busy")).toBe(false);
+    expect(openMediaExternally).toHaveBeenCalledWith("mxc://x/song", "encrypted", "take.flac", "audio/flac");
+  });
+
+  it("respects the audio setting independently of video", async () => {
+    vi.mocked(getAppConfig).mockResolvedValueOnce({
+      ...DEFAULT_APP_CONFIG, media: { ...DEFAULT_APP_CONFIG.media, inline_audio: false },
+    });
+    row.querySelector<HTMLElement>(".message__audio-affordance")!.click();
+    await vi.waitFor(() => expect(openMediaExternally).toHaveBeenCalledOnce());
+    expect(serveMedia).not.toHaveBeenCalled();
+    expect(row.querySelector("audio")).toBeNull();
   });
 });

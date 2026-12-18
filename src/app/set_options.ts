@@ -35,6 +35,7 @@ export function applySetOptions(cfg: AppConfig, sets: SetOption[]): AppConfig {
       // media
       case "auto_load_images":  if (typeof value === "boolean") updated.media.auto_load_images = value; break;
       case "inline_video":      if (typeof value === "boolean") updated.media.inline_video = value; break;
+      case "inline_audio":      if (typeof value === "boolean") updated.media.inline_audio = value; break;
       case "max_image_width":   if (typeof value === "number")  updated.media.max_image_width = value; break;
       case "max_image_height":  if (typeof value === "number")  updated.media.max_image_height = value; break;
       case "sticker_max_size":  if (typeof value === "number")  updated.media.sticker_max_size = value; break;

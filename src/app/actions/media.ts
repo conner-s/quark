@@ -1,5 +1,5 @@
 // Media actions: pasting/picking files, the message hover-action event
-// handlers (react/reply/thread/profile/file/video), and file saving.
+// handlers (react/reply/thread/profile/file/audio/video), and file saving.
 
 import { AppState } from "../state.js";
 
@@ -41,7 +41,7 @@ import { openProfileForUser } from "./profile.js";
 import { saveMedia } from "../media_save.js";
 
 /**
- * Which transport feeds an inline `<video>` on `platform` (the `get_platform`
+ * Which transport feeds inline audio and video on `platform` (the `get_platform`
  * command's OS string).
  *
  * - **loopback** — the media server's `http://127.0.0.1` URL. Linux needs it
@@ -54,17 +54,17 @@ import { saveMedia } from "../media_save.js";
  * - **asset** — everywhere else the asset protocol works natively and avoids
  *   loading `http://127.0.0.1` (and its ATS/loopback restrictions).
  */
-export function inlineVideoTransport(platform: string): "loopback" | "asset" {
+export function inlineMediaTransport(platform: string): "loopback" | "asset" {
   return platform === "linux" || platform === "android" ? "loopback" : "asset";
 }
 
-// The platform lookup behind `inlineVideoTransport`, cached after the first
+// The platform lookup behind `inlineMediaTransport`, cached after the first
 // success.
 let _platform: Promise<string> | null = null;
 function platformOnce(): Promise<string> {
   if (!_platform) {
     _platform = getPlatform();
-    // Don't cache a failed lookup — evict so the next video retries. (Otherwise
+    // Don't cache a failed lookup — evict so the next playback retries. (Otherwise
     // a one-off IPC failure would wrongly pin the transport for the whole
     // session: on Linux that means always falling back to the external player.)
     _platform.catch(() => {
@@ -543,62 +543,51 @@ export function setupMessageActionHandlers(): void {
     void saveMedia({ mxcUrl, filename, mimeType, encryptionInfo }, "files");
   });
 
-  document.addEventListener("quark:open-video" as keyof DocumentEventMap, (e: Event) => {
-    const { mxcUrl, filename, mimeType, encryptionInfo } =
-      (e as CustomEvent<{ mxcUrl?: string; filename?: string; mimeType?: string; encryptionInfo?: string }>).detail;
-    if (!mxcUrl) return;
+  for (const kind of ["audio", "video"] as const) {
+    document.addEventListener(`quark:open-${kind}`, (e) => void openPlayableMedia(kind, e));
+  }
+}
 
-    // Determine the message element so we can swap in the inline player.
-    const target = e.target as HTMLElement | null;
-    const msgEl = target?.closest<HTMLElement>("[data-message-id]");
-    const eventId = msgEl?.dataset.messageId;
+async function openPlayableMedia(kind: "audio" | "video", e: Event): Promise<void> {
+  const { mxcUrl, filename, mimeType, encryptionInfo } =
+    (e as CustomEvent<{ mxcUrl?: string; filename?: string; mimeType?: string; encryptionInfo?: string }>).detail;
+  if (!mxcUrl) return;
 
-    // Mark the affordance as loading so CSS can show a progress animation.
-    const affordanceEl = target?.closest<HTMLElement>(".message__video-affordance");
-    affordanceEl?.classList.add("message__video-affordance--loading");
-    const stopLoading = () => affordanceEl?.classList.remove("message__video-affordance--loading");
-
-    const openExternally = () => _openVideoExternally(mxcUrl, encryptionInfo, filename);
-
-    // Browser/mock mode can't stream local files via the asset protocol, and we
-    // need the message element to swap in the player — fall back to external.
-    if (!eventId || !isTauri()) {
-      void openExternally().finally(stopLoading);
-      return;
+  const control = e.target as HTMLElement;
+  const row = control.closest<HTMLElement>("[data-message-id]");
+  const eventId = row?.dataset.messageId;
+  const openExternally = async () => {
+    try {
+      await openMediaExternally(mxcUrl, encryptionInfo, filename, mimeType);
+    } catch (err) {
+      showError(`Failed to open ${kind}: ${err instanceof Error ? err.message : String(err)}`);
     }
+  };
 
-    // A video in the open thread plays in the thread panel's row.
+  control.setAttribute("aria-busy", "true");
+  try {
+    if (!eventId || !isTauri()) return await openExternally();
+    // The thread root can also be visible in the timeline. Play in the row
+    // the user actually clicked, even when both have the same event ID.
     const { timeline, threadView } = getComponents();
-    const host = threadView?.hasMessage(eventId) ? threadView : timeline;
+    const host = threadView?.getMessageEl(eventId) === row ? threadView : timeline;
+    const { media } = await getAppConfig();
+    const inline = kind === "audio" ? media.inline_audio : media.inline_video;
+    if (!inline) return await openExternally();
 
-    // Respect the "Play videos inline" setting; when off, go straight to the
-    // external player. Read fresh (cheap, in-memory) so toggling takes effect
-    // immediately. Otherwise resolve the inline-video URL per platform (see
-    // `inlineVideoTransport`). On any error — including a codec the webview
-    // can't decode — fall back to the external player.
-    void getAppConfig()
-      .then((cfg) => {
-        if (!cfg.media.inline_video) return openExternally().finally(stopLoading);
-        return platformOnce()
-          .then((platform) =>
-            inlineVideoTransport(platform) === "loopback"
-              ? serveMedia(mxcUrl, encryptionInfo, mimeType, filename)
-              : saveMediaToTemp(mxcUrl, encryptionInfo, filename, mimeType).then(convertFileSrc),
-          )
-          .then((url) => {
-            stopLoading();
-            host.showInlineVideo(eventId, url, (err) => {
-              if (err) console.warn("[video] inline playback failed, opening externally:", err);
-              void openExternally();
-            });
-          });
-      })
-      .catch((err) => {
-        stopLoading();
-        console.error("[video] inline playback failed:", err);
-        void openExternally();
-      });
-  });
+    const url = inlineMediaTransport(await platformOnce()) === "loopback"
+      ? await serveMedia(mxcUrl, encryptionInfo, mimeType, filename)
+      : convertFileSrc(await saveMediaToTemp(mxcUrl, encryptionInfo, filename, mimeType));
+    host.showInlineMedia(eventId, kind, url, (err) => {
+      if (err) console.warn(`[${kind}] inline playback failed, opening externally:`, err);
+      void openExternally();
+    });
+  } catch (err) {
+    console.error(`[${kind}] inline playback failed:`, err);
+    await openExternally();
+  } finally {
+    control.removeAttribute("aria-busy");
+  }
 }
 
 /**
@@ -630,12 +619,3 @@ function probeVideoMetadata(
     video.src = url;
   });
 }
-
-async function _openVideoExternally(mxcUrl: string, encryptionInfo?: string, filename?: string): Promise<void> {
-  try {
-    await openMediaExternally(mxcUrl, encryptionInfo, filename);
-  } catch (err) {
-    showError(`Failed to open video: ${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-

@@ -1076,6 +1076,7 @@ pub(crate) fn extract_message_content(msgtype: &MessageType) -> MessageContent {
             msg_type: "m.audio".to_string(),
             filename: audio.filename.clone(),
             media_url: Some(source_url(&audio.source)),
+            media_mimetype: audio.info.as_ref().and_then(|info| info.mimetype.clone()),
             media_encryption_info: enc_info(&audio.source),
             ..Default::default()
         },
@@ -1084,6 +1085,7 @@ pub(crate) fn extract_message_content(msgtype: &MessageType) -> MessageContent {
             msg_type: "m.file".to_string(),
             filename: file_msg.filename.clone(),
             media_url: Some(source_url(&file_msg.source)),
+            media_mimetype: file_msg.info.as_ref().and_then(|info| info.mimetype.clone()),
             media_encryption_info: enc_info(&file_msg.source),
             ..Default::default()
         },
@@ -1767,6 +1769,7 @@ mod tests {
         let echo = echo_of(content);
 
         assert_eq!(echo.msg_type, "m.file");
+        assert_eq!(echo.media_mimetype.as_deref(), Some("application/pdf"));
         assert_eq!(echo.thread_root.as_deref(), Some("$root:example.com"));
     }
 
@@ -1812,6 +1815,20 @@ mod tests {
 
         assert_eq!(parts.body, "cat.png");
         assert_eq!(parts.filename, None);
+    }
+
+    #[test]
+    fn audio_keeps_the_declared_type_even_without_a_filename_extension() {
+        let audio: RoomMessageEventContent = serde_json::from_value(serde_json::json!({
+            "msgtype": "m.audio",
+            "body": "Recording",
+            "url": "mxc://example.com/song",
+            "info": { "mimetype": "audio/flac" }
+        })).unwrap();
+        let echo = echo_of(audio);
+        assert_eq!(echo.msg_type, "m.audio");
+        assert_eq!(echo.media_mimetype.as_deref(), Some("audio/flac"));
+        assert_eq!(echo.media_url.as_deref(), Some("mxc://example.com/song"));
     }
 
     #[test]

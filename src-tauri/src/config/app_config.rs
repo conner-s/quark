@@ -81,6 +81,9 @@ pub struct MediaConfig {
     /// it in the system's external player instead.
     #[serde(default = "bool_true")]
     pub inline_video: bool,
+    /// Play supported audio inline instead of opening the system player.
+    #[serde(default = "bool_true")]
+    pub inline_audio: bool,
     /// Maximum rendered width (px) for inline images.
     #[serde(default = "default_max_image_width")]
     pub max_image_width: u32,
@@ -282,6 +285,7 @@ impl Default for MediaConfig {
         Self {
             auto_load_images: true,
             inline_video: true,
+            inline_audio: true,
             max_image_width: default_max_image_width(),
             max_image_height: default_max_image_height(),
             sticker_max_size: default_sticker_max_size(),
@@ -405,6 +409,18 @@ pub fn save_app_config_to(path: &std::path::Path, config: &AppConfig) -> Result<
         .map_err(|e| format!("Failed to write config.toml: {e}"))?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod media_config_tests {
+    use super::*;
+
+    #[test]
+    fn inline_audio_defaults_on_independently_of_video() {
+        let cfg: AppConfig = toml::from_str("[media]\ninline_video = false\n").unwrap();
+        assert!(cfg.media.inline_audio);
+        assert!(!cfg.media.inline_video);
+    }
 }
 
 #[cfg(test)]
