@@ -1120,8 +1120,9 @@ body.quark-room-dragging * {
      through history on fast flick".
      The fix is structural: `flex-direction: column-reverse` anchors the scroll
      position to the BOTTOM, so the browser itself keeps the visible content
-     stationary when older messages are prepended (or media grows) above — with NO
-     JS scrollTop write at all. No write → nothing for momentum to fight.
+     stationary when older messages are prepended (or media grows) above.
+     Touch momentum needs no JS adjustment. For wheel input, Timeline._insertHistory
+     cancels WebKitGTK's outstanding animation toward the old top edge.
      Consequence of bottom-anchoring: scrollTop is 0 at the live tail and goes
      NEGATIVE scrolling up toward history (range [-(scrollHeight-clientHeight), 0]).
      All scroll math in Timeline.ts is written for that convention — see the

@@ -998,6 +998,8 @@ export class Timeline {
   private _inContextView = false;
   private _scrollTopFired = false;
   private _scrollBottomFired = false;
+  /** A wheel animation may still be targeting the pre-pagination scroll range. */
+  private _wheelScrolling = false;
   /** Handle for the cleanup timeout of the scroll animation, so we can cancel it */
   private _scrollAnimCleanupTimer: ReturnType<typeof setTimeout> | null = null;
   /** Debounce handle for the deferred window cull (runs at scroll-settle). */
@@ -1090,11 +1092,18 @@ export class Timeline {
     this._jumpToLatestBtn.addEventListener("click", () => this._onJumpToLatestCallback?.());
     this._wrapEl.appendChild(this._jumpToLatestBtn);
 
+    this._el.addEventListener("wheel", () => { this._wheelScrolling = true; }, { passive: true });
+    const endWheel = () => { this._wheelScrolling = false; };
+    this._el.addEventListener("scrollend", endWheel);
+    this._el.addEventListener("pointerdown", endWheel);
+
     // Track whether the user has scrolled away from the bottom, and fire
     // pagination callbacks when near either edge. Extending the rendered
     // window from the in-memory buffer happens first — only when the buffer
     // edge is reached does a server fetch get requested.
     this._el.addEventListener("scroll", () => {
+      // A pending trim must wait for the last scroll, even if no more rows arrive.
+      if (this._cullTimer !== null) this._scheduleCull();
       // An open user-list card is position:fixed, so keep it on its anchor.
       // Not closed on every scroll: the reconcile pass keeps an unchanged
       // cluster (and its card) across appends, and an append can scroll.
@@ -1128,9 +1137,7 @@ export class Timeline {
       // approach would start a *server* fetch (`_renderStart === 0`). That fetch
       // is async, so overlapping it with the scrolling still to come hides its
       // latency: the messages are usually buffered by the time the top arrives.
-      // The buffered-window extend (`_renderStart > 0`) inserts a chunk at the
-      // top, which `column-reverse` anchors with no scrollTop write — so it stays
-      // smooth under a fast fling and can stay edge-triggered (80px). Guarded on
+      // Buffered rows can be inserted immediately, so wait until 80px. Guarded on
       // !_stickToBottom so a room opened at the tail (where distanceFromTop is
       // ~0 while pinned) doesn't fire a spurious history fetch before the user
       // has scrolled up at all.
@@ -1645,13 +1652,7 @@ export class Timeline {
     setTimeout(scheduleWithMinimum, 3000);
   }
 
-  /** Prepend older messages above the current list.
-   *
-   * No scrollTop compensation: the timeline is `flex-direction: column-reverse`,
-   * so the browser anchors the scroll position to the bottom and keeps the
-   * visible content stationary when nodes are inserted at the top. This is the
-   * whole point of the structural fix — there is no JS scrollTop write here for
-   * WebKit's momentum engine to clobber mid-fling. */
+  /** Prepend older messages above the current list. */
   prependMessages(msgs: MessageData[]): void {
     if (msgs.length === 0) return;
 
@@ -1680,7 +1681,7 @@ export class Timeline {
         fragment.appendChild(buildTimeSeparator(firstExisting.timestamp));
       }
     }
-    this._listEl.insertBefore(fragment, this._listEl.firstChild);
+    this._insertHistory(fragment);
 
     // Prepending means the user is reading history, not following the tail —
     // disengage stick. scrollTop is unchanged (column-reverse held it), so the
@@ -2904,16 +2905,21 @@ export class Timeline {
 
   // ── Windowed rendering ───────────────────────────────────────────────────
 
+  private _insertHistory(fragment: DocumentFragment): void {
+    // column-reverse holds the bottom-relative scrollTop on insertion. But
+    // WebKitGTK's next animated wheel frame can replay the old *top*-relative
+    // target, jumping the full inserted height and triggering another fetch.
+    // Reasserting even the same value cancels that target. Leave touch flings
+    // alone so the native momentum and rubber-band animation can continue.
+    const top = this._wheelScrolling ? this._el.scrollTop : null;
+    this._listEl.insertBefore(fragment, this._listEl.firstChild);
+    if (top !== null) this._el.scrollTop = top;
+  }
+
   private _handleScrollNearTop(): void {
     if (this._renderStart > 0) {
-      // More buffered (already-fetched) history to render. Inserting a chunk at
-      // the top is anchored by `column-reverse` with no scrollTop write, so it
-      // stays smooth under a fast fling — no momentum to fight.
       this._extendWindowUp();
     } else {
-      // Reached the oldest rendered message: a real server fetch starts. The
-      // prepend that follows inserts at the top and is anchored by `column-reverse`
-      // with no scrollTop write — nothing for WebKit's momentum engine to clobber.
       this._onScrollTopCallback?.();
     }
   }
@@ -2926,16 +2932,13 @@ export class Timeline {
     }
   }
 
-  /** Render an additional chunk of older messages from the buffer at the top of
-   *  the DOM. Incremental (insertBefore, no teardown) so `column-reverse` anchors
-   *  the bottom and the viewport stays put with no scrollTop write — the up
-   *  direction is clobber-free. The over-cap trim is deferred to settle. */
+  /** Render an additional chunk of older messages from the buffer at the top. */
   private _extendWindowUp(): void {
     const newStart = Math.max(0, this._renderStart - Timeline.RENDER_CHUNK);
     if (newStart === this._renderStart) return;
     const added = this._messages.slice(newStart, this._renderStart);
     this._renderStart = newStart;
-    this._listEl.insertBefore(this._buildGroupedFragment(added), this._listEl.firstChild);
+    this._insertHistory(this._buildGroupedFragment(added));
     // Newly-rendered older messages may be a receipt target.
     this._scheduleReceiptRender();
     this._scheduleCull();

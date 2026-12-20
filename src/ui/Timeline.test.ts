@@ -972,6 +972,97 @@ describe("time separator day labels (#40)", () => {
   });
 });
 
+describe("Timeline history scrolling", () => {
+  const rows = (start: number, count: number) =>
+    Array.from({ length: count }, (_, i) => makeMsg({ id: String(start + i) }));
+  let timeline: Timeline;
+  let scroller: HTMLElement;
+  let top: number;
+  let wheelTarget: number | null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    timeline = new Timeline();
+    scroller = timeline.getScrollElement();
+    top = 0;
+    wheelTarget = null;
+    // WebKitGTK animates the wheel toward an offset from the *top*, even
+    // though column-reverse exposes scrollTop relative to the bottom. A
+    // programmatic scroll cancels the outstanding animation.
+    Object.defineProperties(scroller, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => scroller.querySelectorAll("[data-message-id]").length * 40 },
+      scrollTop: {
+        configurable: true,
+        get: () => top,
+        set: (value: number) => {
+          top = value;
+          wheelTarget = null;
+        },
+      },
+    });
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  function wheelNearTop(): void {
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
+    wheelTarget = 30;
+    top = wheelTarget + scroller.clientHeight - scroller.scrollHeight;
+    scroller.dispatchEvent(new Event("scroll"));
+  }
+
+  function nextWheelFrame(): void {
+    if (wheelTarget === null) return;
+    top = wheelTarget + scroller.clientHeight - scroller.scrollHeight;
+    scroller.dispatchEvent(new Event("scroll"));
+  }
+
+  it("holds the reader's place when a page lands mid-wheel and allows the next deliberate load", () => {
+    timeline.setMessages(rows(0, 50), { skipAutoScroll: true });
+    const load = vi.fn();
+    timeline.onScrollToTop(load);
+    wheelNearTop();
+    const before = top;
+    timeline.prependMessages(rows(-30, 30));
+    nextWheelFrame();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(top).toBe(before);
+    wheelNearTop();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("also holds position when extending the window from buffered history", () => {
+    timeline.setMessages(rows(0, 300), { skipAutoScroll: true });
+    const before = 30 + scroller.clientHeight - scroller.scrollHeight;
+    wheelNearTop();
+    expect(timeline.getMessageElementById("0")).not.toBeNull();
+    nextWheelFrame();
+    expect(top).toBe(before);
+  });
+
+  it.each(["pointerdown", "scrollend"])("leaves native scrolling alone after %s", (event) => {
+    timeline.setMessages(rows(0, 50), { skipAutoScroll: true });
+    wheelNearTop();
+    scroller.dispatchEvent(new Event(event));
+    const write = vi.spyOn(scroller, "scrollTop", "set");
+    timeline.prependMessages(rows(-30, 30));
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("waits for scrolling to stop before rebuilding the overfull window", () => {
+    timeline.setMessages(rows(0, 250), { skipAutoScroll: true });
+    timeline.prependMessages(rows(-1, 1));
+    vi.advanceTimersByTime(100);
+    top = -500;
+    scroller.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(50);
+    expect(scroller.querySelectorAll("[data-message-id]")).toHaveLength(251);
+    vi.advanceTimersByTime(100);
+    expect(scroller.querySelectorAll("[data-message-id]")).toHaveLength(250);
+  });
+});
+
 describe("Timeline stick-to-bottom observer", () => {
   let observed: (() => void) | null;
   let tl: Timeline;
