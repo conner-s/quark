@@ -27,8 +27,8 @@ Last reconciled against `upstream/main` on **2026-12-08** (`dc818ec`, v0.24.0 â€
 Step 1 of calls: prove that Quark's webview can send and receive audio and video on Linux.
 A test page in its own window publishes the camera and microphone and views a second
 stream through the VDO.Ninja SDK, with a browser on vdo.ninja as the other side. No Matrix
-events and no call UI. **Source branch: `spike/webrtc` (`0fc3446`), cut from `integration`
-and not folded into it yet.** Added 2026-12-16.
+events and no call UI. Written 2026-12-16 on `spike/webrtc`, cut from `integration`;
+folded in 2026-12-20 and that branch deleted.
 
 **Why it is not upstreamable:** it is an experiment, it needs a WebKitGTK that no binary
 cache has, and it pulls in a third-party SDK. Delete it once the calls design is settled.

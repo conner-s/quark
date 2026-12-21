@@ -83,18 +83,6 @@ let
     fi
   '';
 
-  # SQLCipher for rusqlite and matrix-sdk-sqlite, which Cargo unifies into one
-  # libsqlite3-sys (see the rusqlite comment in src-tauri/Cargo.toml). Linked from
-  # nixpkgs instead of the copy `bundled-sqlcipher` would compile, so it gets
-  # nixpkgs' SQLite and SQLCipher security fixes.
-  #
-  # The bundled build compiles with SQLITE_DEFAULT_FOREIGN_KEYS=1 and nixpkgs'
-  # does not. matrix-sdk-sqlite 0.9 depends on that default: it runs
-  # `PRAGMA foreign_keys = ON` only on the connection that applies its v3
-  # event-cache migration, and every other pooled connection relies on the
-  # default for the ON DELETE CASCADE from `linked_chunks` to `events` and
-  # `gaps`. Without it, clearing a room's event cache leaves its events behind,
-  # and a reload can pick them up again under a reused chunk id.
   # nixpkgs builds WebKitGTK with ENABLE_WEB_RTC off, WebKit's default for the
   # GTK port (Source/cmake/OptionsGTK.cmake). Its `enableExperimental` adds the
   # two libraries the option needs but never sets it, and would also turn on
@@ -113,6 +101,18 @@ let
     else
       webkitgtk_4_1;
 
+  # SQLCipher for rusqlite and matrix-sdk-sqlite, which Cargo unifies into one
+  # libsqlite3-sys (see the rusqlite comment in src-tauri/Cargo.toml). Linked from
+  # nixpkgs instead of the copy `bundled-sqlcipher` would compile, so it gets
+  # nixpkgs' SQLite and SQLCipher security fixes.
+  #
+  # The bundled build compiles with SQLITE_DEFAULT_FOREIGN_KEYS=1 and nixpkgs'
+  # does not. matrix-sdk-sqlite 0.9 depends on that default: it runs
+  # `PRAGMA foreign_keys = ON` only on the connection that applies its v3
+  # event-cache migration, and every other pooled connection relies on the
+  # default for the ON DELETE CASCADE from `linked_chunks` to `events` and
+  # `gaps`. Without it, clearing a room's event cache leaves its events behind,
+  # and a reload can pick them up again under a reused chunk id.
   sqlcipherWithForeignKeys = sqlcipher.overrideAttrs (old: {
     env = old.env // {
       NIX_CFLAGS_COMPILE = toString [
