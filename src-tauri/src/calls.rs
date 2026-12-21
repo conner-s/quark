@@ -21,7 +21,7 @@
 
 use tauri::http::HeaderValue;
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 const WINDOW_LABEL: &str = "webrtc-spike";
 /// Where Vite puts the page: the same path it has in the source tree.
@@ -47,8 +47,19 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
         );
         return;
     }
+    let data_dir = match app.path().app_cache_dir() {
+        Ok(dir) => dir.join(WINDOW_LABEL),
+        Err(e) => {
+            tracing::error!("webrtc spike: no cache directory for the test window: {e}");
+            return;
+        }
+    };
     let window = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App(PAGE.into()))
         .title("Quark WebRTC spike")
+        // Not only for a separate profile. On Linux, windows that share a data
+        // directory share one `tauri://` handler, the first window's, and the
+        // response hook below would never run.
+        .data_directory(data_dir)
         .inner_size(1100.0, 800.0)
         .on_permission_request(|_, kind| allow_capture(kind))
         .on_web_resource_request(|_, response| {

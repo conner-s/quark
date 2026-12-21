@@ -40,7 +40,7 @@ with `QUARK_WEBRTC_SPIKE=1`.
 
 | Files | What |
 | --- | --- |
-| `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses. |
+| `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
 | `nix/package.nix` | `withWebRTC`, `librice ? null` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block. **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
