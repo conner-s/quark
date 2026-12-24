@@ -41,7 +41,7 @@ with `QUARK_WEBRTC_SPIKE=1`.
 | Files | What |
 | --- | --- |
 | `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
-| `nix/package.nix` | `withWebRTC`, `librice ? null` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block. **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
+| `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
 | `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts` | One hook each: the `webrtc-spike` feature; `mod calls` and `calls::setup` before `devtools::apply`; the page as a second Vite input when `QUARK_WEBRTC_SPIKE` is set at build time. |
@@ -49,6 +49,21 @@ with `QUARK_WEBRTC_SPIKE=1`.
 Every file but the two new paths is upstream-owned, so a sync can conflict on any of the
 hooks. The `pnpmDeps` hash will conflict whenever upstream or `feat/code-highlighting`
 changes dependencies: regenerate it (`lib.fakeHash`, then `nix build .#quark.pnpmDeps`).
+
+What the spike found in WebKitGTK 2.54.3, tested 2026-12-24 against Firefox on vdo.ninja with
+WebKit's mock capture devices. Calls will need an answer to each:
+
+- `webrtcbin` needs libnice's GStreamer plugin, or every `createOffer()` fails. Fixed in
+  `nix/package.nix`.
+- Any TURN server can crash the web process: `webkitGstWebRTCIceStreamGatherCandidates` passes
+  librice more TURN sockets than TURN configs. The page uses none. A real fix is a WebKit patch.
+- The default bundle policy, "balanced", connects only the first track. The page forces
+  `max-bundle`.
+- ICE over TCP connects but receives nothing, so calls failed at random (12 of 32). The page
+  withholds TCP candidates; 13 of 13 calls then connected.
+- A second `replaceTrack()` on a sender stops its video, so the camera doesn't come back after a
+  screen share. No workaround yet.
+- No RTP bandwidth estimation without `gst-plugins-rs`, which is not in the wrapper.
 
 Build and run, with a nixpkgs that has `librice` (nixos-26.11 or newer):
 

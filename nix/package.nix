@@ -60,6 +60,7 @@
   # such package, and callPackage must still be able to build the default.
   withWebRTC ? false,
   librice ? null,
+  libnice,
   pipewire,
 }:
 
@@ -302,7 +303,14 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   # WebKit captures the screen, and the camera when the portal offers one, with
   # `pipewiresrc`. PipeWire's GStreamer plugin is in none of the gst_all_1 sets.
+  # Neither is libnice's. WebKit's own ICE is librice, but GStreamer's webrtcbin
+  # still refuses to start without the nice elements, and every createOffer()
+  # then fails with "webrtcbin is closed". The plugin is in libnice's `out`, not
+  # in its default output.
   preFixup = ''
-    gappsWrapperArgs+=(--prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${pipewire}/lib/gstreamer-1.0")
+    gappsWrapperArgs+=(
+      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${pipewire}/lib/gstreamer-1.0"
+      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${lib.getLib libnice}/lib/gstreamer-1.0"
+    )
   '';
 })

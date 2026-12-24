@@ -59,8 +59,8 @@ figure {
 
 video {
   display: block;
-  width: 400px;
-  height: 300px;
+  width: min(400px, 45vw);
+  aspect-ratio: 4 / 3;
   background: #000;
 }
 
@@ -78,9 +78,11 @@ pre {
   color: #8c8;
 }
 
+/* Above the videos and a fixed height, so it shows in a window of any size. */
 #log {
-  max-height: 40vh;
+  height: 11em;
+  margin: 0 0 12px;
   overflow: auto;
-  border-top: 1px solid #333;
-  padding-top: 8px;
+  border: 1px solid #333;
+  padding: 4px 8px;
 }

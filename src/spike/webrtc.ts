@@ -91,6 +91,26 @@ log("getUserMedia", typeof navigator.mediaDevices?.getUserMedia === "function");
 log("getDisplayMedia", typeof navigator.mediaDevices?.getDisplayMedia === "function");
 log("userAgent", navigator.userAgent);
 
+// Two workarounds for WebKitGTK 2.54.3 that the SDK has no options for:
+//
+// - Its webrtcbin doesn't implement "balanced", WebRTC's default bundle policy,
+//   and falls back to one transport per track. A browser puts them all on one,
+//   so only the first track connects.
+// - It offers ICE candidates over TCP but receives nothing on them. ICE then
+//   connects, DTLS never does, and which of TCP and UDP wins is a race. Keep the
+//   TCP candidates from the SDK, so the other side only learns the UDP ones.
+if (typeof RTCPeerConnection === "function") {
+  window.RTCPeerConnection = class extends RTCPeerConnection {
+    constructor(configuration?: RTCConfiguration) {
+      super({ ...configuration, bundlePolicy: "max-bundle" });
+      // First listener on the connection, so it runs before the SDK's.
+      this.addEventListener("icecandidate", (e) => {
+        if (/ tcp /i.test(e.candidate?.candidate ?? "")) e.stopImmediatePropagation();
+      });
+    }
+  };
+}
+
 let sdk: VDONinjaSDK | null = null;
 let camera: MediaStream | null = null;
 let screen: MediaStream | null = null;
@@ -128,9 +148,16 @@ function view(): void {
   const theirs = theirsInput.value;
   log("view", theirs);
   // Resolves with null after 15 s if nobody publishes that ID yet, and the SDK
-  // then waits 15 minutes before asking again: hence the "View again" button.
+  // then waits 15 minutes before asking again, so ask again here. "View again"
+  // does the same by hand.
+  const asked = sdk;
   sdk.view(theirs).then(
-    (pc) => log(pc ? `viewing ${theirs}` : `${theirs} is not live yet: open the link, then View again`),
+    (pc) => {
+      if (pc) return log(`viewing ${theirs}`);
+      if (sdk !== asked) return;
+      log(`${theirs} is not live yet: open the link. Trying again`);
+      view();
+    },
     (e) => log("view failed:", e),
   );
 }
@@ -144,7 +171,12 @@ async function showStats(): Promise<void> {
       const pc = (connections[role] as { pc?: RTCPeerConnection } | undefined)?.pc;
       if (!pc) continue;
       lines.push(`${role} ${uuid}: ice=${pc.iceConnectionState} connection=${pc.connectionState}`);
-      const report = await pc.getStats();
+      // WebKitGTK resolves with undefined when its GStreamer pipeline has failed.
+      const report = (await pc.getStats()) as RTCStatsReport | undefined;
+      if (!report) {
+        lines.push("  no stats: the GStreamer pipeline is closed");
+        continue;
+      }
       report.forEach((stat) => {
         if (stat.type === "outbound-rtp") {
           lines.push(`  out ${stat.kind}: ${stat.bytesSent} bytes, ${stat.packetsSent} packets`);
@@ -176,6 +208,11 @@ async function start(): Promise<void> {
     sdk = new VDONinjaSDK({
       salt: "vdo.ninja",
       debug: verboseInput.checked,
+      // Any TURN server can crash the web process in WebKitGTK 2.54.3: it hands
+      // librice two TURN sockets per network interface and claims as many TURN
+      // configs (webkitGstWebRTCIceStreamGatherCandidates), so librice reads past
+      // the end of the configs. The browser on the other side still has its TURN.
+      turnServers: false,
       ...(passwordInput.value ? { password: passwordInput.value } : {}),
     });
 
@@ -259,7 +296,10 @@ async function endScreen(): Promise<void> {
   log("screen capture ended");
   const cameraTrack = camera?.getVideoTracks()[0];
   if (sdk && cameraTrack && screenPublished) {
+    // WebKitGTK 2.54.3 sends no more video after this second swap, whether or not
+    // the screen track is stopped first. It reports no error.
     await sdk.replaceTrack(screenTrack, cameraTrack).catch((e) => log("restoring the camera failed:", e));
+    log("known WebKitGTK bug: the other side's picture freezes here");
   }
   screenPublished = false;
 }
