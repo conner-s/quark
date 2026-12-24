@@ -28,42 +28,65 @@ Step 1 of calls: prove that Quark's webview can send and receive audio and video
 A test page in its own window publishes the camera and microphone and views a second
 stream through the VDO.Ninja SDK, with a browser on vdo.ninja as the other side. No Matrix
 events and no call UI. Written 2026-12-16 on `spike/webrtc`, cut from `integration`;
-folded in 2026-12-20 and that branch deleted.
+folded in 2026-12-20 and that branch deleted. Settings → Calls (choose and test the
+microphone, speaker and camera; saved in `calls.toml`) added 2026-12-24. `src/calls/` is meant
+to outlive the spike: it holds the devices, the settings and the WebKitGTK workarounds that real
+calls need.
 
 **Why it is not upstreamable:** it is an experiment, it needs a WebKitGTK that no binary
 cache has, and it pulls in a third-party SDK. Delete it once the calls design is settled.
 Whatever calls become goes upstream as its own `feat/*` branch, cut from `upstream/main`.
 
-Off by default, twice over: the Nix package builds it only with `withWebRTC = true`
-(cargo feature `webrtc-spike`), and such a build opens the test window only when started
-with `QUARK_WEBRTC_SPIKE=1`.
+Off by default: the Nix package builds it only with `withWebRTC = true` (cargo feature
+`webrtc-spike`; `QUARK_WEBRTC_SPIKE=1` for the frontend build). Such a build has Settings →
+Calls, and its main window may open the microphone and camera. It opens the test window only
+when started with `QUARK_WEBRTC_SPIKE=1`.
 
 | Files | What |
 | --- | --- |
-| `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
+| `src/calls/` (new) | Settings → Calls (`tab.ts`, `settings_tab.*`), its storage (`settings.ts`), finding and using devices (`devices.ts`), and the `RTCPeerConnection` workarounds (`webkitgtk.ts`). |
+| `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page, `calls.toml`, and microphone, camera and speaker access for the main window. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
 | `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
-| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts` | One hook each: the `webrtc-spike` feature; `mod calls` and `calls::setup` before `devtools::apply`; the page as a second Vite input when `QUARK_WEBRTC_SPIKE` is set at build time. |
+| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts`, `src/ui/settings/registry.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, two commands and `calls::setup` before `devtools::apply`; when `QUARK_WEBRTC_SPIKE` is set at build time, the page as a second Vite input and `import.meta.env.QUARK_CALLS`; the Calls tab when that is true. |
 
-Every file but the two new paths is upstream-owned, so a sync can conflict on any of the
+Every file but the new paths is upstream-owned, so a sync can conflict on any of the
 hooks. The `pnpmDeps` hash will conflict whenever upstream or `feat/code-highlighting`
 changes dependencies: regenerate it (`lib.fakeHash`, then `nix build .#quark.pnpmDeps`).
 
-What the spike found in WebKitGTK 2.54.3, tested 2026-12-24 against Firefox on vdo.ninja with
-WebKit's mock capture devices. Calls will need an answer to each:
+What the spike found in WebKitGTK 2.54.3, tested 2026-12-24 against Firefox on vdo.ninja, with
+virtual PipeWire microphones, speakers and a camera. (WebKit's mock capture devices hide some of
+these.) Each has a workaround in `src/calls/` unless it says otherwise:
 
-- `webrtcbin` needs libnice's GStreamer plugin, or every `createOffer()` fails. Fixed in
-  `nix/package.nix`.
-- Any TURN server can crash the web process: `webkitGstWebRTCIceStreamGatherCandidates` passes
-  librice more TURN sockets than TURN configs. The page uses none. A real fix is a WebKit patch.
+- **It ignores the codec in the answer.** It commits to one when it writes the offer, H.264
+  first, and sends that even if the answer refuses it: the other side gets packets it can't use
+  and shows nothing. The page offers only VP8. `setCodecPreferences()` numbers payload types from
+  96 every time, so video has to be added before audio or the two collide.
+- **A retransmission (RTX) stream stops all incoming sound.** It gets a player branch of its own
+  that never prerolls, so the receiving pipeline never starts. The page removes RTX from offers it
+  receives.
+- Choosing a speaker is off by default (features `ExposeSpeakers`,
+  `ExposeSpeakersWithoutMicrophone`, and `SpeakerSelectionRequiresUserGesture` turned off).
+  `setSinkId()` does nothing on an element that is playing, and `setSinkId("")` crashes the web
+  process, so a change of speaker needs a new element.
 - The default bundle policy, "balanced", connects only the first track. The page forces
   `max-bundle`.
 - ICE over TCP connects but receives nothing, so calls failed at random (12 of 32). The page
-  withholds TCP candidates; 13 of 13 calls then connected.
-- A second `replaceTrack()` on a sender stops its video, so the camera doesn't come back after a
-  screen share. No workaround yet.
+  withholds TCP candidates.
+- `webrtcbin` needs libnice's GStreamer plugin, or every `createOffer()` fails. Fixed in
+  `nix/package.nix`.
+- Any TURN server can crash the web process: `webkitGstWebRTCIceStreamGatherCandidates` passes
+  librice more TURN sockets than TURN configs. The page uses none. **No workaround**: a real fix is
+  a WebKit patch.
+- It can't look up the `.local` names browsers hide their address behind, unless the machine
+  resolves mDNS. Calls then depend on the other side reaching this one first, or on its TURN.
+- `MediaRecorder` records nothing. Device ids differ per profile, so devices are also matched by
+  name. Only echo cancellation is offered; there is no noise suppression or automatic gain.
 - No RTP bandwidth estimation without `gst-plugins-rs`, which is not in the wrapper.
+
+Not a WebKitGTK bug, though this file used to say so: the camera didn't come back after a screen
+share because the SDK's `replaceTrack()` stops the track it replaces. The page gives it clones.
 
 Build and run, with a nixpkgs that has `librice` (nixos-26.11 or newer):
 
@@ -72,7 +95,7 @@ nix build .#quark-webrtc --override-input nixpkgs nixpkgs   # rebuilds WebKitGTK
 QUARK_WEBRTC_SPIKE=1 ./result/bin/quark                     # quit any running Quark first
 ```
 
-To drop it: delete `src-tauri/src/calls.rs` and `src/spike/`, revert the hooks,
+To drop it: delete `src-tauri/src/calls.rs`, `src/calls/` and `src/spike/`, revert the hooks,
 `pnpm remove @vdoninja/sdk`, and put the `pnpmDeps` hash back.
 
 ## Retired carried patches

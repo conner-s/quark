@@ -1,0 +1,39 @@
+/* Settings → Calls. The rows, buttons and lists are the dialog's own
+   (settings-dialog__* in base.css). */
+.call-settings__meter {
+  color: var(--accent-success);
+  font-family: var(--font-family);
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.call-settings .settings-dialog__section-title:not(:first-child) {
+  margin-top: 14px;
+}
+
+.call-settings :is(.settings-dialog__hint, .settings-dialog__label) {
+  /* The dialog's own hint colour is too faint for instructions. */
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+}
+
+.call-settings .settings-dialog__hint.call-settings__problem {
+  color: var(--accent-warning);
+}
+
+.call-settings__preview {
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 4 / 3;
+  margin: 6px 0;
+  border: var(--border-width) solid var(--border-color);
+  background: var(--media-bg);
+  object-fit: contain;
+  /* A mirror, as people expect to see themselves. */
+  transform: scaleX(-1);
+}
+
+.call-settings__preview[hidden] {
+  display: none;
+}

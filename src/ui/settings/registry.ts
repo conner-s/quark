@@ -13,9 +13,13 @@ import { emojiTab } from "./tabs/emoji.js";
 import { notificationsTab } from "./tabs/notifications.js";
 import { themesTab } from "./tabs/themes.js";
 import { aboutTab } from "./tabs/about.js";
+import { callsTab } from "../../calls/tab.js";
 
 export const SETTINGS_TABS: SettingsTab[] = [
-  generalTab, accountTab, mediaTab, gifTab, emojiTab, notificationsTab, themesTab, aboutTab,
+  generalTab, accountTab, mediaTab, gifTab, emojiTab, notificationsTab, themesTab,
+  // Fork spike (PATCHES.md): only in a build with calls.
+  ...(import.meta.env.QUARK_CALLS ? [callsTab] : []),
+  aboutTab,
 ];
 
 export function visibleTabs(tabs: SettingsTab[], isMobile: boolean): SettingsTab[] {

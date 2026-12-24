@@ -15,8 +15,10 @@ export default defineConfig(async () => ({
   worker: {
     format: "es",
   },
-  // Fork spike (PATCHES.md): also bundle the WebRTC test page when asked. The
-  // dev server serves it either way, at /src/spike/webrtc.html.
+  // Fork spike (PATCHES.md): when asked, offer Settings → Calls and bundle the
+  // WebRTC test page. The dev server serves the page either way, at
+  // /src/spike/webrtc.html.
+  define: { "import.meta.env.QUARK_CALLS": JSON.stringify(!!process.env.QUARK_WEBRTC_SPIKE) },
   build: process.env.QUARK_WEBRTC_SPIKE
     ? {
         rollupOptions: {

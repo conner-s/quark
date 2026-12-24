@@ -194,6 +194,11 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            // Fork spike (PATCHES.md): Settings → Calls
+            #[cfg(feature = "webrtc-spike")]
+            calls::get_call_settings,
+            #[cfg(feature = "webrtc-spike")]
+            calls::set_call_settings,
             // Auth
             commands::login,
             commands::logout,
@@ -428,8 +433,9 @@ pub fn run() {
             if let Some(notif_state) = app.try_state::<Mutex<notifications::NotificationConfig>>() {
                 if let Ok(mut g) = notif_state.lock() { *g = loaded_notif; }
             }
-            // Fork spike (PATCHES.md): the WebRTC test window, if this run asks for
-            // it. Opened before `devtools::apply` so the inspector setting covers it.
+            // Fork spike (PATCHES.md): devices for Settings → Calls, and the WebRTC
+            // test window if this run asks for it. Before `devtools::apply`, so the
+            // inspector setting covers that window too.
             #[cfg(feature = "webrtc-spike")]
             calls::setup(app.handle());
             // The windows exist by now; a feature build offers the inspector only

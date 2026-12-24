@@ -86,3 +86,30 @@ pre {
   border: 1px solid #333;
   padding: 4px 8px;
 }
+
+#checks {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+#checks .ok {
+  color: #7d7;
+}
+
+#checks .bad {
+  color: #fb5;
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 12px;
+  margin-bottom: 10px;
+}
+
+#my-level,
+#their-level {
+  color: #7d7;
+}
