@@ -1,0 +1,28 @@
+GStreamer's jitter buffer, for WebKitGTK's WebRTC (PATCHES.md, "WebRTC spike").
+
+WebKitGTK 2.54.3 pushes received packets into webrtcbin without a timestamp
+(webkitGstWebRTCIceTransportHandleIncomingData). The jitter buffer then uses the
+clock, but as an "estimate" that it keeps out of its skew calculation. A packet
+that is more than its 40 ms late still moves the timeline back, and nothing ever
+moves it forward again, so each network hiccup adds to the delay for the rest of
+the call. The clock is the arrival time here, so use it as one.
+
+--- a/gst/rtpmanager/gstrtpjitterbuffer.c
++++ b/gst/rtpmanager/gstrtpjitterbuffer.c
+@@ -3301,12 +3301,10 @@
+     dts = now;
+     pts = dts;
+ 
+-    /* Remember that we estimated the DTS if we are running already
+-     * and this is not our first packet (or first packet after a reset).
+-     * If it's the first packet, we somehow must generate a timestamp for
+-     * everything, otherwise we can't calculate any times
+-     */
+-    estimated_dts = (priv->next_in_seqnum != -1);
++    /* WebKitGTK pushes each packet here as it receives it, without a
++     * timestamp, so now is when it arrived. Upstream calls that an estimate and
++     * keeps it out of the skew calculation, and then a late packet moves the
++     * timeline back for good: the delay only ever grows. */
+   } else {
+     /* take the DTS of the buffer. This is the time when the packet was
+      * received and is used to calculate jitter and clock skew. We will adjust

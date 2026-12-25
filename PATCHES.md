@@ -47,7 +47,7 @@ when started with `QUARK_WEBRTC_SPIKE=1`.
 | --- | --- |
 | `src/calls/` (new) | Settings → Calls (`tab.ts`, `settings_tab.*`), its storage (`settings.ts`), finding and using devices (`devices.ts`), a call's tiles, buttons and icons (`panel.ts`, `panel.css`, `icons.ts`), and the `RTCPeerConnection` workarounds (`webkitgtk.ts`). |
 | `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page, `calls.toml`, and microphone, camera and speaker access for the main window. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
-| `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
+| `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's), and `rtpmanager`: gst-plugins-good's jitter buffer built on its own with `nix/gst-rtpmanager-arrival-time.patch` (new). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
 | `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts`, `src/ui/settings/registry.ts`, `src/ui/icons.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, two commands and `calls::setup` before `devtools::apply`; when `QUARK_WEBRTC_SPIKE` is set at build time, the page as a second Vite input and `import.meta.env.QUARK_CALLS`; the Calls tab when that is true; `strokeIcon` exported. |
@@ -84,6 +84,15 @@ these.) Each has a workaround in `src/calls/` unless it says otherwise:
   resolves mDNS. Calls then depend on the other side reaching this one first, or on its TURN.
 - A preview of your own camera can stay blank if it is attached just as a camera that was off
   starts. `showCapture()` attaches it again. (Every cold start before, none of 5 after.)
+- **Every network hiccup adds to the delay for good.** WebKit pushes received packets into
+  `webrtcbin` without a timestamp (`webkitGstWebRTCIceTransportHandleIncomingData`), so the
+  jitter buffer can move its timeline back for a late packet but never forward again. Found
+  2026-12-25 from a 1-1.5 s delay in a real call. After network pauses of 0.3, 0.6 and 1.2 s,
+  sound and picture from the browser arrived 1.6 s and 1.3 s late and stayed there; with the
+  patched `rtpmanager` they are back at 0.37 s and 0.1 s within a few seconds. The proper fix is
+  in WebKit: `do-timestamp` on the `ice-src` appsrc in `GStreamerIceTransport.cpp`. Drop the
+  patch once WebKit has it. Not fixed: if the whole web process freezes for a second, the sound it
+  sends stays about 0.4 s later.
 - `MediaRecorder` records nothing. Device ids differ per profile, so devices are also matched by
   name. Only echo cancellation is offered; there is no noise suppression or automatic gain.
 - No RTP bandwidth estimation without `gst-plugins-rs`, which is not in the wrapper.
@@ -98,7 +107,8 @@ nix build .#quark-webrtc --override-input nixpkgs nixpkgs   # rebuilds WebKitGTK
 QUARK_WEBRTC_SPIKE=1 ./result/bin/quark                     # quit any running Quark first
 ```
 
-To drop it: delete `src-tauri/src/calls.rs`, `src/calls/` and `src/spike/`, revert the hooks,
+To drop it: delete `src-tauri/src/calls.rs`, `src/calls/`, `src/spike/` and
+`nix/gst-rtpmanager-arrival-time.patch`, revert the hooks,
 `pnpm remove @vdoninja/sdk`, and put the `pnpmDeps` hash back.
 
 ## Retired carried patches

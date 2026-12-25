@@ -102,6 +102,24 @@ let
     else
       webkitgtk_4_1;
 
+  # gst-plugins-good's `rtpmanager` alone, patched so that a call's delay recovers
+  # after a network hiccup. Only the wrapper's plugin path has it, so WebKitGTK
+  # doesn't rebuild.
+  rtpmanager = gst_all_1.gst-plugins-good.overrideAttrs (old: {
+    pname = "gst-rtpmanager-arrival-time";
+    outputs = [ "out" ];
+    patches = (old.patches or [ ]) ++ [ ./gst-rtpmanager-arrival-time.patch ];
+    mesonFlags = [
+      "-Dauto_features=disabled"
+      "-Drtpmanager=enabled"
+      "-Dexamples=disabled"
+      "-Dtests=disabled"
+      "-Ddoc=disabled"
+    ];
+    postPatch = "patchShebangs .";
+    doCheck = false;
+  });
+
   # SQLCipher for rusqlite and matrix-sdk-sqlite, which Cargo unifies into one
   # libsqlite3-sys (see the rusqlite comment in src-tauri/Cargo.toml). Linked from
   # nixpkgs instead of the copy `bundled-sqlcipher` would compile, so it gets
@@ -306,11 +324,13 @@ rustPlatform.buildRustPackage (finalAttrs: {
   # Neither is libnice's. WebKit's own ICE is librice, but GStreamer's webrtcbin
   # still refuses to start without the nice elements, and every createOffer()
   # then fails with "webrtcbin is closed". The plugin is in libnice's `out`, not
-  # in its default output.
+  # in its default output. `rtpmanager` has to come before gst-plugins-good's: of
+  # two plugins with one name, GStreamer takes the first.
   preFixup = ''
     gappsWrapperArgs+=(
       --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${pipewire}/lib/gstreamer-1.0"
       --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${lib.getLib libnice}/lib/gstreamer-1.0"
+      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${rtpmanager}/lib/gstreamer-1.0"
     )
   '';
 })
