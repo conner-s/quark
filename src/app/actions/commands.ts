@@ -10,6 +10,7 @@
 // which had drifted into slightly different wording, and it means the palette
 // (#98) can grey out exactly the commands this function would have refused.
 
+import { runCallAction } from "../../calls/run.js";
 import {
   inviteUser as ipcInviteUser,
   kickUser as ipcKickUser,
@@ -163,6 +164,9 @@ export async function executeCommand(parsed: ParsedCommand): Promise<void> {
   // does the one branch a ROOM_FREE_SUBCOMMANDS spelling reaches, which is the
   // only way past the gate without a room.
   const roomId = ctx.roomId!;
+
+  // Fork (PATCHES.md): calls
+  if (runCallAction(entry.id)) return;
 
   switch (entry.id) {
     case "join-room": {

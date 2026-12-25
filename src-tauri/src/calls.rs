@@ -1,52 +1,59 @@
-//! WebRTC spike: call devices, and a test page in its own window. Fork-only; see
-//! "WebRTC spike" in PATCHES.md.
+//! Calls: Settings → Calls, calls in rooms ([`rooms`]), and a test page in its own
+//! window. Fork-only; see "Calls" in PATCHES.md.
 //!
-//! This is step 1 of calls: prove that Quark's webview can send and receive
-//! audio and video on Linux. There are no Matrix events and no call UI. The
-//! page (`src/spike/webrtc.html`) talks to a browser on vdo.ninja through the
-//! VDO.Ninja SDK.
-//!
-//! The whole module sits behind the `webrtc-spike` cargo feature. Such a build
-//! has Settings → Calls, where the microphone, speaker and camera are chosen and
-//! tried out; [`CallSettings`] keeps the choice. So its main window may open the
-//! microphone and camera, which it does only when a test there is started.
-//!
-//! Started with `QUARK_WEBRTC_SPIKE` set, it also opens the test page in a second
-//! window and gives that window what the page needs:
+//! The whole module sits behind the `webrtc-spike` cargo feature. It gives the
+//! main window what a call needs:
 //!
 //! - WebKitGTK's `enable-media-stream` and `enable-webrtc` settings. wry sets
 //!   neither. `RTCPeerConnection` also needs a WebKitGTK built with
 //!   `ENABLE_WEB_RTC`, which nixpkgs' is not (Nix: `withWebRTC = true`).
-//! - Camera, microphone and screen-capture permission without a prompt.
-//! - `connect-src` for VDO.Ninja's signalling and TURN-list hosts, added to the
-//!   CSP header of that window's responses. The CSP in tauri.conf.json is
-//!   compiled in and can't vary by feature; the response hook can.
+//! - The microphone, camera and screen without a prompt from the webview. Quark
+//!   opens them only when asked to; the desktop asks about the screen itself.
+//! - `connect-src` for VDO.Ninja's hosts in the CSP ([`allow_connections`]).
+//!
+//! Started with `QUARK_CALL_TEST` set, it also opens the test page
+//! (`src/spike/webrtc.html`): a call with a browser on vdo.ninja, without Matrix.
 
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use tauri::http::HeaderValue;
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::utils::config::Csp;
+use tauri::{
+    AppHandle, Context, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+
+pub mod rooms;
 
 const WINDOW_LABEL: &str = "webrtc-spike";
 /// Where Vite puts the page: the same path it has in the source tree.
 const PAGE: &str = "src/spike/webrtc.html";
-/// Set to open the test window at startup. The frontend build reads the same
-/// variable to bundle the page (vite.config.ts).
-const OPEN_ENV: &str = "QUARK_WEBRTC_SPIKE";
+/// Set to open the test window at startup.
+const OPEN_ENV: &str = "QUARK_CALL_TEST";
 /// What the VDO.Ninja SDK connects to: its signalling server, and the list of
 /// TURN servers it fetches before the first peer connection. Blocked, that
 /// fetch falls back to a list compiled into the SDK.
 const CONNECT_SRC: &[&str] = &["wss://wss.vdo.ninja", "https://turnservers.vdo.ninja"];
 
-/// Get the main window ready for Settings → Calls, and open the test window if
-/// this run asked for it. Call from `.setup()`.
+/// Let the frontend reach VDO.Ninja. The CSP is in tauri.conf.json, which can't
+/// vary by feature, so it is widened here, before Tauri has started.
+pub fn allow_connections<R: Runtime>(mut context: Context<R>) -> Context<R> {
+    let csp = &mut context.config_mut().app.security.csp;
+    match csp.as_ref().and_then(|csp| widen_connect_src(&csp.to_string())) {
+        Some(widened) => *csp = Some(Csp::Policy(widened)),
+        None => tracing::error!("calls: the CSP has no connect-src to widen"),
+    }
+    context
+}
+
+/// Get the main window ready for calls, and open the test window if this run
+/// asked for it. Call from `.setup()`.
 pub fn setup<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview_window("main") {
         enable_webrtc(&main);
-        allow_microphone_and_camera(&main);
+        allow_capture_in(&main);
     }
+    rooms::leave_on_close(app);
     if std::env::var_os(OPEN_ENV).is_none() {
         return;
     }
@@ -54,40 +61,20 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
     // build without the page would open a second copy of the app.
     if !tauri::is_dev() && !page_is_bundled(app) {
         tracing::error!(
-            "{OPEN_ENV} is set, but this build has no {PAGE}: build the frontend with {OPEN_ENV}=1"
+            "{OPEN_ENV} is set, but this build has no {PAGE}: build the frontend with QUARK_WEBRTC_SPIKE=1"
         );
         return;
     }
-    let data_dir = match app.path().app_cache_dir() {
-        Ok(dir) => dir.join(WINDOW_LABEL),
-        Err(e) => {
-            tracing::error!("webrtc spike: no cache directory for the test window: {e}");
-            return;
-        }
-    };
     let window = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App(PAGE.into()))
         .title("Quark test call")
-        // Not only for a separate profile. On Linux, windows that share a data
-        // directory share one `tauri://` handler, the first window's, and the
-        // response hook below would never run.
-        .data_directory(data_dir)
         .inner_size(1100.0, 800.0)
         .on_permission_request(|_, kind| allow_capture(kind))
-        .on_web_resource_request(|_, response| {
-            if let Some(csp) = response.headers_mut().get_mut("Content-Security-Policy") {
-                let widened = csp.to_str().ok().and_then(widen_connect_src);
-                match widened.map(|w| HeaderValue::from_str(&w)) {
-                    Some(Ok(value)) => *csp = value,
-                    _ => tracing::warn!("webrtc spike: the CSP has no connect-src to widen"),
-                }
-            }
-        })
         .build();
     match window {
         // The page has not loaded yet: `build` only queues the navigation, and
         // this runs before the event loop gets to it.
         Ok(window) => enable_webrtc(&window),
-        Err(e) => tracing::error!("webrtc spike: could not open the test window: {e}"),
+        Err(e) => tracing::error!("calls: could not open the test window: {e}"),
     }
 }
 
@@ -109,7 +96,7 @@ pub fn enable_webrtc<R: Runtime>(window: &WebviewWindow<R>) {
         }
     });
     if let Err(e) = result {
-        tracing::error!("webrtc spike: could not change the webview's settings: {e}");
+        tracing::error!("calls: could not change the webview's settings: {e}");
     }
 }
 
@@ -117,23 +104,17 @@ pub fn enable_webrtc<R: Runtime>(window: &WebviewWindow<R>) {
 #[cfg(not(target_os = "linux"))]
 pub fn enable_webrtc<R: Runtime>(_window: &WebviewWindow<R>) {}
 
-/// Let the main window open the microphone and camera without a prompt. It comes
-/// from tauri.conf.json, which has no permission handler to set, and wry connects
-/// none of its own then, so this is the only one. Screen capture and everything
-/// else still get WebKit's default, which is to refuse.
+/// Let the main window open the microphone, camera and screen without a prompt. It
+/// comes from tauri.conf.json, which has no permission handler to set, and wry
+/// connects none of its own then, so this is the only one. Everything else still
+/// gets WebKit's default, which is to refuse.
 #[cfg(target_os = "linux")]
-fn allow_microphone_and_camera<R: Runtime>(window: &WebviewWindow<R>) {
+fn allow_capture_in<R: Runtime>(window: &WebviewWindow<R>) {
     let result = window.with_webview(|webview| {
-        use webkit2gtk::glib::Cast;
-        use webkit2gtk::{
-            PermissionRequestExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt,
-            WebViewExt,
-        };
+        use webkit2gtk::glib::ObjectExt;
+        use webkit2gtk::{PermissionRequestExt, UserMediaPermissionRequest, WebViewExt};
         webview.inner().connect_permission_request(|_, request| {
-            let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() else {
-                return false;
-            };
-            let capture = media.is_for_audio_device() || media.is_for_video_device();
+            let capture = request.is::<UserMediaPermissionRequest>();
             if capture {
                 request.allow();
             }
@@ -147,7 +128,7 @@ fn allow_microphone_and_camera<R: Runtime>(window: &WebviewWindow<R>) {
 
 /// WKWebView and WebView2 ask the user themselves.
 #[cfg(not(target_os = "linux"))]
-fn allow_microphone_and_camera<R: Runtime>(_window: &WebviewWindow<R>) {}
+fn allow_capture_in<R: Runtime>(_window: &WebviewWindow<R>) {}
 
 /// WebKit's experimental features, through the C API: webkit2gtk-rs stops at
 /// WebKitGTK 2.40 and this one came in 2.42. The WebKitGTK a call build needs is
@@ -322,7 +303,7 @@ mod tests {
 
     #[test]
     fn the_shipped_csp_has_a_connect_src() {
-        // The response hook can only widen a directive that is there.
+        // Only a directive that is there can be widened.
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let csp = conf["app"]["security"]["csp"].as_str().unwrap();

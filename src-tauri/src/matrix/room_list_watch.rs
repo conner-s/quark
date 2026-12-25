@@ -33,6 +33,9 @@ pub async fn apply_sync_response(client: &Client, response: &SyncResponse, app: 
     let removals = removed_space_children(response);
     crate::matrix::spaces::persist_child_removals(client, removals).await;
     let Some(app) = app else { return };
+    // Fork (PATCHES.md): calls
+    #[cfg(feature = "webrtc-spike")]
+    crate::calls::rooms::on_sync(app, response);
     let own_user_id = client.user_id().map(|u| u.to_string()).unwrap_or_default();
     if room_list_changed(response, &own_user_id) {
         crate::events::emit_room_list_changed(app);

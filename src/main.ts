@@ -82,6 +82,9 @@ setupPanelNav(components);
 // back press fires `popstate` instead of exiting the app.
 setupBackButton(components);
 
+// Fork (PATCHES.md): calls, in a build that has them
+if (import.meta.env.QUARK_CALLS) void import("./calls/index.js").then(({ mountCalls }) => mountCalls(components));
+
 // ── Debug auto-login ──────────────────────────────────────────────────────────
 
 if (DEBUG_MODE) {

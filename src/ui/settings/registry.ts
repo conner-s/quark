@@ -17,7 +17,7 @@ import { callsTab } from "../../calls/tab.js";
 
 export const SETTINGS_TABS: SettingsTab[] = [
   generalTab, accountTab, mediaTab, gifTab, emojiTab, notificationsTab, themesTab,
-  // Fork spike (PATCHES.md): only in a build with calls.
+  // Fork (PATCHES.md): only in a build with calls.
   ...(import.meta.env.QUARK_CALLS ? [callsTab] : []),
   aboutTab,
 ];

@@ -196,11 +196,21 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            // Fork spike (PATCHES.md): Settings → Calls
+            // Fork (PATCHES.md): calls
             #[cfg(feature = "webrtc-spike")]
             calls::get_call_settings,
             #[cfg(feature = "webrtc-spike")]
             calls::set_call_settings,
+            #[cfg(feature = "webrtc-spike")]
+            calls::rooms::get_calls,
+            #[cfg(feature = "webrtc-spike")]
+            calls::rooms::get_room_call,
+            #[cfg(feature = "webrtc-spike")]
+            calls::rooms::set_up_call,
+            #[cfg(feature = "webrtc-spike")]
+            calls::rooms::enter_call,
+            #[cfg(feature = "webrtc-spike")]
+            calls::rooms::leave_call,
             // Auth
             commands::login,
             commands::logout,
@@ -435,8 +445,8 @@ pub fn run() {
             if let Some(notif_state) = app.try_state::<Mutex<notifications::NotificationConfig>>() {
                 if let Ok(mut g) = notif_state.lock() { *g = loaded_notif; }
             }
-            // Fork spike (PATCHES.md): devices for Settings → Calls, and the WebRTC
-            // test window if this run asks for it. Before `devtools::apply`, so the
+            // Fork (PATCHES.md): what calls need of the window, and their test window
+            // if this run asks for it. Before `devtools::apply`, so the
             // inspector setting covers that window too.
             #[cfg(feature = "webrtc-spike")]
             calls::setup(app.handle());
@@ -534,9 +544,10 @@ pub fn run() {
         })
         .build({
             let context = tauri::generate_context!();
-            // Fork spike (PATCHES.md): test builds can load the frontend from disk
+            // Fork (PATCHES.md): calls connect to VDO.Ninja, and test builds can
+            // load the frontend from disk.
             #[cfg(feature = "webrtc-spike")]
-            let context = disk_assets::apply(context);
+            let context = disk_assets::apply(calls::allow_connections(context));
             context
         })
         .unwrap_or_else(|e| {

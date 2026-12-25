@@ -1,5 +1,6 @@
 // Keyboard orchestration — wires vim mode + keymaps to action dispatcher
 
+import { runCallAction } from "../calls/run.js";
 import { modeManager, Mode } from "../vim/mode.js";
 import { keymapManager, eventChord } from "../vim/keybindings.js";
 import { registerDefaultBindings, liveSequences } from "./registry.js";
@@ -505,6 +506,8 @@ export function dispatchAction(action: string, components: AppComponents): void 
       break;
 
     default:
+      // Fork (PATCHES.md): calls
+      if (runCallAction(action)) break;
       // Never re-dispatch quark:action here — the quark:action listener feeds
       // back into dispatchAction, so an unhandled name would recurse forever
       // and hang the app (#22).

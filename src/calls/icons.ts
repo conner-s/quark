@@ -20,6 +20,7 @@ const ICONS = {
   cameraOff: [path("M7 6.5h6a2 2 0 0 1 2 2V11l6-3.5v9"), path("M15 17.5H5a2 2 0 0 1-2-2v-7"), SLASH],
   screen: [rect(3, 4.5, 18, 12, 1.5), line(8.5, 20, 15.5, 20), path("M9 10.5l3-3 3 3"), line(12, 7.5, 12, 13.5)],
   layout: [rect(3, 4.5, 18, 15, 1.5), line(15, 4.5, 15, 19.5), line(15, 12, 21, 12)],
+  link: [path("M10 14l4-4"), path("M12 7l2-2a3.5 3.5 0 0 1 5 5l-2 2"), path("M12 17l-2 2a3.5 3.5 0 0 1-5-5l2-2")],
   leave: [path("M3.5 14.5c5-5 12-5 17 0l-2.5 2.5-3.5-1.5v-2.7a10 10 0 0 0-5 0v2.7L6 17z")],
   call: [path("M6 3.5l3 .5 1 4-2 1.5a11 11 0 0 0 6.5 6.5L16 14l4 1 .5 3a2 2 0 0 1-2 2.5A15.5 15.5 0 0 1 3.5 5.5a2 2 0 0 1 2.5-2z")],
 } satisfies Record<string, [string, Record<string, string>][]>;

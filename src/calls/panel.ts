@@ -10,15 +10,32 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
   return element;
 }
 
+/** Draw someone's picture in `element`, or their initial in `color`. */
+export function fillAvatar(element: HTMLElement, name: string, url: string | undefined, color: string): void {
+  element.style.color = color;
+  if (!url) {
+    element.textContent = (name.replace(/^[@#]/, "")[0] ?? "?").toUpperCase();
+    return;
+  }
+  if (element.querySelector("img")?.src === url) return;
+  const image = make("img", "");
+  image.alt = "";
+  image.src = url;
+  element.replaceChildren(image);
+}
+
 /** One person: their picture, or their initial while there is none, and their name. */
 export class CallTile {
   readonly element = make("div", "call-tile");
-  readonly video = make("video", "call-tile__video");
   private readonly _avatar: HTMLElement;
   private readonly _note = make("div", "call-tile__note");
   private readonly _name = make("span", "call-tile__name");
 
-  constructor(private readonly _label: string) {
+  private _muted = false;
+
+  /** `video` is the element to show, if there already is one playing. */
+  constructor(private _label: string, readonly video: HTMLVideoElement = document.createElement("video")) {
+    this.video.classList.add("call-tile__video");
     this._avatar = make("span", "call-tile__avatar", _label[0].toUpperCase());
     this._avatar.setAttribute("aria-hidden", "true");
     this.video.autoplay = true;
@@ -34,6 +51,17 @@ export class CallTile {
     });
   }
 
+  set label(label: string) {
+    if (label === this._label) return;
+    this._label = label;
+    this.muted = this._muted;
+  }
+
+  /** Their Matrix picture, or the initial of `name` in `color` while there is none. */
+  setAvatar(name: string, url: string | undefined, color: string): void {
+    fillAvatar(this._avatar, name, url, color);
+  }
+
   set picture(shown: boolean) {
     this.video.hidden = !shown;
     this._avatar.hidden = shown || !this._note.hidden;
@@ -44,6 +72,7 @@ export class CallTile {
   }
 
   set muted(on: boolean) {
+    this._muted = on;
     this._name.replaceChildren(...(on ? [callIcon("micOff")] : []), this._label);
   }
 
@@ -73,10 +102,10 @@ export function callButton(icon: CallIcon, label: string, keys: string, onClick:
     element.replaceChildren(
       callIcon(nextIcon),
       make("span", "call-bar__label", nextLabel),
-      make("span", "call-bar__key", keys),
+      ...(keys ? [make("span", "call-bar__key", keys)] : []),
     );
     // The side column shows only the icon.
-    element.title = `${nextLabel} (${keys})`;
+    element.title = keys ? `${nextLabel} (${keys})` : nextLabel;
     element.setAttribute("aria-label", nextLabel);
     element.classList.toggle("call-bar__btn--off", state === "off");
     element.classList.toggle("call-bar__btn--on", state === "on");

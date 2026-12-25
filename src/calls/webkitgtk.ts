@@ -1,6 +1,6 @@
 // Workarounds that calls need in WebKitGTK 2.54.3's WebRTC. All of them follow
 // the standard, so they are harmless in an engine that doesn't need them.
-// PATCHES.md ("WebRTC spike") has how each was found.
+// PATCHES.md ("Calls") has how each was found.
 
 /**
  * `sdp` without retransmission (RTX) streams. WebKitGTK builds a player branch

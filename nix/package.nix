@@ -52,7 +52,7 @@
   # on (the crate's `devtools` feature; DESIGN.md → Debugging). For a machine
   # you debug on: `quark.override { withDevtools = true; }`.
   withDevtools ? false,
-  # Fork spike (PATCHES.md, "WebRTC spike"): build against a WebKitGTK that has
+  # Fork (PATCHES.md, "Calls"): build against a WebKitGTK that has
   # RTCPeerConnection, turn on the crate's `webrtc-spike` feature and bundle
   # the test page (src-tauri/src/calls.rs). `quark.override { withWebRTC =
   # true; }`, or the flake's `quark-webrtc`. This rebuilds WebKitGTK: no binary
@@ -313,7 +313,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     platforms = lib.platforms.linux ++ lib.platforms.darwin;
   };
 }
-# Fork spike (PATCHES.md, "WebRTC spike"). Kept in one block so the default
+# Fork (PATCHES.md, "Calls"). Kept in one block so the default
 # build's attributes are the ones above and nothing else.
 // lib.optionalAttrs withWebRTC {
   # Read by vite.config.ts: also bundle the test page.

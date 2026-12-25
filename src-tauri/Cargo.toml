@@ -154,7 +154,7 @@ custom-protocol = ["tauri/custom-protocol"]
 # The Web Inspector in a release build, off until `[debug] devtools` turns it
 # on (src/devtools.rs). Not in default: release installers ship without it.
 devtools = ["tauri/devtools"]
-# Fork spike (PATCHES.md): the WebRTC test window (src/calls.rs). v2_38 is the
+# Fork (PATCHES.md, "Calls"): calls in rooms (src/calls.rs). v2_38 is the
 # webkit2gtk level `set_enable_webrtc` needs; wry already builds with it.
 webrtc-spike = ["webkit2gtk/v2_38"]
 

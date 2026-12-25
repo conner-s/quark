@@ -23,6 +23,7 @@
 // binding — the whole point being that a menu hint reflects the user's quarkrc
 // rather than what the default happened to be when the menu was written.
 
+import { CALL_ACTIONS } from "../calls/actions.js";
 import { keymapManager, type KeyContext } from "../vim/keybindings.js";
 
 // ── Facets ───────────────────────────────────────────────────────────────────
@@ -1212,7 +1213,11 @@ export type CommandId = Extract<
 export type CommandEntry = ActionEntry & { id: CommandId; command: CommandSpec };
 
 /** The registry, widened for iteration. */
-export const ACTIONS: readonly ActionEntry[] = ACTION_LITERALS;
+export const ACTIONS: readonly ActionEntry[] = [
+  ...ACTION_LITERALS,
+  // Fork (PATCHES.md): calls, in a build that has them
+  ...(import.meta.env.QUARK_CALLS ? CALL_ACTIONS : []),
+];
 
 // ── Lookups ──────────────────────────────────────────────────────────────────
 

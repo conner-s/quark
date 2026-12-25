@@ -22,42 +22,53 @@ Last reconciled against `upstream/main` on **2026-12-08** (`dc818ec`, v0.24.0 �
 | *(tip of `integration`)* | `PATCHES.md`, `CONTRIBUTING-FORK.md` | This file and the fork workflow guide | They document *our relationship to upstream*, which is meaningless in the upstream repository. Deliberately listed without a SHA: the commit is near the tip of `integration` and its SHA changes on every rebase. | 2026-08-10 |
 | *(tip of `integration`)* | `CLAUDE.md` | Fork-layout section, plus fork notes on the branching, versioning and macOS-build instructions | Same reason — it describes the fork's branch topology. **Kept as its own commit** because unlike the two files above, `CLAUDE.md` is upstream-owned and upstream edits it. Isolating it means resolving one small commit rather than untangling it from the fork-only docs. Re-checked 2026-11-23: upstream did not touch `CLAUDE.md` in `acc2f41..8b5106e`. | 2026-08-11 |
 
-## WebRTC spike (carried, throwaway)
+## Calls (carried)
 
-Step 1 of calls: prove that Quark's webview can send and receive audio and video on Linux.
-A test page in its own window publishes the camera and microphone and views a second
-stream through the VDO.Ninja SDK, with a browser on vdo.ninja as the other side. No Matrix
-events. The page draws its call with the design's tiles and buttons (`src/calls/panel.*`), which
-real calls will use too, and has the design's keys (`gc` `gm` `gv` `gs` `gl` `gq`). Written 2026-12-16 on `spike/webrtc`, cut from `integration`;
-folded in 2026-12-20 and that branch deleted. Settings → Calls (choose and test the
-microphone, speaker and camera; saved in `calls.toml`) added 2026-12-24. `src/calls/` is meant
-to outlive the spike: it holds the devices, the settings and the WebKitGTK workarounds that real
-calls need.
+Calls in rooms, off unless the build asks for them. Matrix says which room has a call and who
+is in it, so everyone in the room sees that without joining; sound and picture go directly
+between the people in the call through the VDO.Ninja SDK, and someone without Quark can join
+from a browser with a guest link. It started 2026-12-16 as a spike that only proved WebKitGTK can
+do this (`spike/webrtc`, folded in 2026-12-20); calls in rooms were added 2026-12-25.
 
-**Why it is not upstreamable:** it is an experiment, it needs a WebKitGTK that no binary
-cache has, and it pulls in a third-party SDK. Delete it once the calls design is settled.
-Whatever calls become goes upstream as its own `feat/*` branch, cut from `upstream/main`.
+**Why it is not upstreamable:** `DESIGN.md` rules calls out, it needs a WebKitGTK that no binary
+cache has, and it pulls in a third-party SDK. It is cut from `integration`, not `upstream/main`,
+and carried like the rest of this list.
 
 Off by default: the Nix package builds it only with `withWebRTC = true` (cargo feature
-`webrtc-spike`; `QUARK_WEBRTC_SPIKE=1` for the frontend build). Such a build has Settings →
-Calls, and its main window may open the microphone and camera. It opens the test window only
-when started with `QUARK_WEBRTC_SPIKE=1`.
+`webrtc-spike`; `QUARK_WEBRTC_SPIKE=1` for the frontend build). No other build has any of its
+code, keys or commands.
+
+**In the room's state.** Two events, not encrypted even in an encrypted room: the homeserver's
+admin and everyone in the room can read them.
+
+| Event | State key | Content |
+| --- | --- | --- |
+| `tel.quark.call` | `""` | `room` and `password` on VDO.Ninja. Its presence means calls are on. Turning them on also lets everyone send the event below, so it needs an admin, once per room. `:call-new-link` writes a new one, which ends old guest links. |
+| `tel.quark.call.member` | `_@user:server_DEVICE` | `stream_id`, `joined_ts`, `expires` (ms from when the server got it), `muted`, `camera`. Emptied on leaving, and when Quark's window closes. Lasts 5 minutes and is renewed every 3, so a Quark that crashed drops out by itself, or when it next starts. The key starts with `_` because homeservers reject `@user:server` followed by anything. |
+
+**On screen.** `gc` or `:call` joins (and offers to turn calls on), `gm` `gv` `gs` mute, camera and
+screen, `gl` puts the call above or beside the chat, `gq` or `:hangup` leaves, `:call-link` copies
+the guest link. A stream nobody in the room claims is labelled a guest; that name proves nothing.
+From the "Quark call interface" design. Not built yet: ringing, push to talk, volume per person,
+anything on phones, macOS or Windows (untested there).
 
 | Files | What |
 | --- | --- |
-| `src/calls/` (new) | Settings → Calls (`tab.ts`, `settings_tab.*`), its storage (`settings.ts`), finding and using devices (`devices.ts`), a call's tiles, buttons and icons (`panel.ts`, `panel.css`, `icons.ts`), and the `RTCPeerConnection` workarounds (`webkitgtk.ts`). |
-| `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page, `calls.toml`, and microphone, camera and speaker access for the main window. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
+| `src-tauri/src/calls.rs`, `src-tauri/src/calls/rooms.rs` (new) | `calls.toml`; WebKitGTK's `enable-media-stream` and `enable-webrtc`; microphone, camera and screen access; VDO.Ninja's two hosts added to `connect-src` before Tauri starts; the test window. `rooms.rs` reads and writes the two events above. |
+| `src/calls/` (new) | `controller.ts` (joining, leaving, what to draw), `rooms.ts` (who is in which call), `session.ts` (the SDK), `media.ts` (what you send), `view.ts` + `calls.css` and `panel.ts` + `panel.css` (how it looks), `room_list.ts` (people under a room's row, put back by a `MutationObserver` so that `RoomList` needs no hook), `actions.ts` + `run.ts` (keys and commands), `webkitgtk.ts` (workarounds), `mock.ts` (browser dev mode), Settings → Calls (`tab.ts`, `settings_tab.*`, `settings.ts`, `devices.ts`). |
+| `src/spike/` (new) | The test window's page: a call with vdo.ninja and four checks, without Matrix. |
 | `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's), and `rtpmanager`: gst-plugins-good's jitter buffer built on its own with `nix/gst-rtpmanager-arrival-time.patch` (new). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc` and `packages.quark-webrtc-dev`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `nix/webrtc-dev.nix`, `src-tauri/src/disk_assets.rs` (new) | The fast test build, see below. `disk_assets.rs` is behind `webrtc-spike` and hooks into `.build()` in `lib.rs`: with `QUARK_DIST_DIR` set, the frontend is read from that directory instead of from the binary. |
-| `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
-| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts`, `src/ui/settings/registry.ts`, `src/ui/icons.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, two commands and `calls::setup` before `devtools::apply`; when `QUARK_WEBRTC_SPIKE` is set at build time, the page as a second Vite input and `import.meta.env.QUARK_CALLS`; the Calls tab when that is true; `strokeIcon` exported. |
+| `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Loaded when the first call starts. |
+| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `src-tauri/src/matrix/room_list_watch.rs`, `vite.config.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, seven commands, `calls::setup` before `devtools::apply`, and `calls::allow_connections` around the context; one line that hands each sync to `calls::rooms::on_sync`; when `QUARK_WEBRTC_SPIKE` is set at build time, the test page as a second Vite input and `import.meta.env.QUARK_CALLS`. |
+| `src/main.ts`, `src/app/registry.ts`, `src/app/keyboard.ts`, `src/app/actions/commands.ts`, `src/ui/settings/registry.ts`, `src/ui/icons.ts` | Small hooks: `mountCalls`; the call actions in `ACTIONS`; `runCallAction` in the two dispatchers; the Calls tab; `strokeIcon` exported. |
 
 Every file but the new paths is upstream-owned, so a sync can conflict on any of the
 hooks. The `pnpmDeps` hash will conflict whenever upstream or `feat/code-highlighting`
 changes dependencies: regenerate it (`lib.fakeHash`, then `nix build .#quark.pnpmDeps`).
 
-What the spike found in WebKitGTK 2.54.3, tested 2026-12-24 against Firefox on vdo.ninja, with
+What was found in WebKitGTK 2.54.3, tested 2026-12-24 against Firefox on vdo.ninja, with
 virtual PipeWire microphones, speakers and a camera. (WebKit's mock capture devices hide some of
 these.) Each has a workaround in `src/calls/` unless it says otherwise:
 
@@ -98,6 +109,11 @@ these.) Each has a workaround in `src/calls/` unless it says otherwise:
   name. Only echo cancellation is offered; there is no noise suppression or automatic gain.
 - No RTP bandwidth estimation without `gst-plugins-rs`, which is not in the wrapper.
 
+- **A video added to a running call** would get the same payload number as the sound, so a call
+  always sends one: a still with your initial while the camera is off (`Still` in `media.ts`).
+- Listing devices makes the desktop portal ask about the camera, once, and waits for the answer.
+  Joining does it only to find a chosen microphone, and says what it is waiting for.
+
 Not a WebKitGTK bug, though this file used to say so: the camera didn't come back after a screen
 share because the SDK's `replaceTrack()` stops the track it replaces. The page gives it clones.
 
@@ -105,13 +121,13 @@ Build and run, with a nixpkgs that has `librice` (nixos-26.11 or newer):
 
 ```bash
 nix build .#quark-webrtc --override-input nixpkgs nixpkgs   # rebuilds WebKitGTK (big-parallel)
-QUARK_WEBRTC_SPIKE=1 ./result/bin/quark                     # quit any running Quark first
+./result/bin/quark                                          # quit any running Quark first
+QUARK_CALL_TEST=1 ./result/bin/quark                        # and open the test window
 ```
 
 ### Fast test builds
 
-To try a change, use `quark-webrtc-dev` instead (added 2026-12-25). It opens the test window by
-itself:
+To try a change, use `quark-webrtc-dev` instead (added 2026-12-25):
 
 ```bash
 nix run .#quark-webrtc-dev --override-input nixpkgs nixpkgs
@@ -131,7 +147,7 @@ Quark's own crate is unoptimised; its dependencies are optimised as usual. Measu
 Judge speed and CPU use on `quark-webrtc`, not on this. If `Compiling` lists more than `quark` after a
 change in `src-tauri/`, the two Rust layers have drifted apart (flags, features or environment).
 
-To drop it: delete `src-tauri/src/calls.rs`, `src/calls/`, `src/spike/`, `src-tauri/src/disk_assets.rs`,
+To drop it: delete `src-tauri/src/calls.rs`, `src-tauri/src/calls/`, `src/calls/`, `src/spike/`, `src-tauri/src/disk_assets.rs`,
 `nix/webrtc-dev.nix` and `nix/gst-rtpmanager-arrival-time.patch`, revert the hooks,
 `pnpm remove @vdoninja/sdk`, and put the `pnpmDeps` hash back.
 

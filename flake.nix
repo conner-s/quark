@@ -278,7 +278,7 @@
           inherit quark;
           default = quark;
         }
-        # Fork spike (PATCHES.md, "WebRTC spike"). It needs librice, which this
+        # Fork (PATCHES.md, "Calls"). It needs librice, which this
         # flake's locked nixpkgs predates: build it with
         # `--override-input nixpkgs <nixos-26.11 or newer>`.
         // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.isLinux && pkgs ? librice) {

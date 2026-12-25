@@ -1,4 +1,4 @@
-# Fork spike (PATCHES.md, "Fast test builds"): `quark-webrtc` for testing changes,
+# Fork (PATCHES.md, "Fast test builds"): `quark-webrtc` for testing changes,
 # built in layers so that a change rebuilds only its own layer:
 #
 #   deps      every crate in Cargo.lock      rebuilt when Cargo.toml/Cargo.lock change
@@ -180,15 +180,14 @@ stdenv.mkDerivation {
     ln -s ${bin}/bin/quark $out/bin/quark
     runHook postInstall
   '';
-  # Defaults, so a run can point QUARK_DIST_DIR at a `pnpm build` of its own.
+  # A default, so a run can point QUARK_DIST_DIR at a `pnpm build` of its own.
   preFixup = quark-webrtc.preFixup + ''
     gappsWrapperArgs+=(
       --set-default QUARK_DIST_DIR "${frontend}"
-      --set-default QUARK_WEBRTC_SPIKE 1
     )
   '';
   passthru = { inherit deps bin frontend; };
   meta = quark-webrtc.meta // {
-    description = "Quark with the WebRTC spike, built fast for testing";
+    description = "Quark with calls, built fast for testing";
   };
 }
