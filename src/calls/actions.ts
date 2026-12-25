@@ -17,6 +17,20 @@ export const CALL_ACTIONS: readonly ActionEntry[] = [
     parityExempt: NO_TOUCH,
   },
   {
+    id: "call-answer",
+    description: "Join the call that is ringing",
+    requires: ["session", "desktop"],
+    bindings: [{ sequence: "ga", context: "global" }],
+    parityExempt: NO_TOUCH,
+  },
+  {
+    id: "call-decline",
+    description: "Stop the ringing without joining",
+    requires: ["session", "desktop"],
+    bindings: [{ sequence: "gn", context: "global" }],
+    parityExempt: NO_TOUCH,
+  },
+  {
     id: "call-leave",
     description: "Leave the call",
     requires: ["session", "desktop"],

@@ -12,16 +12,21 @@ import { _avatarDataUrl, _mediaToBlobUrl } from "../app/actions/context.js";
 import { AppState } from "../app/state.js";
 import type { AppComponents } from "../ui/App.js";
 import { hashColor } from "../ui/avatarColors.js";
+import { getConfig as getNotificationConfig } from "../app/notifications.js";
+import { getAccountMute } from "../ipc/notifications.js";
 import { askConfirm } from "../ui/ConfirmDialog.js";
 import { showError, showSuccess, showToast } from "../ui/NotificationToast.js";
 import { callIcon } from "./icons.js";
 import { LocalMedia } from "./media.js";
+import { Ringer, RING_MS } from "./ringer.js";
+import { RingCards } from "./ring_view.js";
 import { CallPeopleRows } from "./room_list.js";
 import {
-  CallRooms, enterCall, guestLink, leaveCall, memberName, setUpCall, type CallMember, type RoomCall,
+  CallRooms, closeCallNotice, enterCall, guestLink, leaveCall, memberName, setUpCall, showCallNotice, type CallMember, type RoomCall,
 } from "./rooms.js";
 import type { CallSession, Peer } from "./session.js";
 import { DEFAULT_CALL_SETTINGS, getCallSettings } from "./settings.js";
+import { Ringtone } from "./sounds.js";
 import { CallView, type CallHandlers, type TileData } from "./view.js";
 import { showCapture } from "./webkitgtk.js";
 
@@ -95,6 +100,24 @@ export class Calls implements CallHandlers {
   private _rows: CallPeopleRows | null = null;
   private _headerButton: HTMLButtonElement | null = null;
   private _active: ActiveCall | null = null;
+  private _cards: RingCards | null = null;
+  private readonly _ringer = new Ringer({
+    room: (id) => {
+      const room = AppState.get("roomListCache").find((r) => r.room_id === id);
+      return room && { name: room.name || "a room", direct: room.is_direct, muted: room.muted ?? false };
+    },
+    ownUserId: () => AppState.get("ownUserId"),
+    busy: () => !!this._active,
+    focused: () => document.hasFocus(),
+    settings: () => getCallSettings().catch(() => DEFAULT_CALL_SETTINGS),
+    notifications: getNotificationConfig,
+    accountMuted: getAccountMute,
+    sound: new Ringtone(),
+    toast: (text) => void showToast(text),
+    notice: showCallNotice,
+    closeNotice: closeCallNotice,
+    onChange: () => this._drawRings(),
+  });
   private _joining = false;
   private _listening = false;
   private _renewTimer: number | undefined;
@@ -111,13 +134,18 @@ export class Calls implements CallHandlers {
     header.type = "button";
     header.className = "room-header__call-btn";
     header.hidden = true;
-    header.addEventListener("click", () => void this.join(false));
+    header.addEventListener("click", () => this.join(false));
     roomHeader.getElement().querySelector(".room-header__meta")?.prepend(header);
     this._headerButton = header;
+    this._cards = new RingCards(
+      (roomId) => void this.answer(roomId),
+      (roomId) => this._ringer.settle(roomId, true),
+    );
 
     this.rooms.onChange(() => {
       const active = this._active;
       if (active) active.session.expect(this._others(active.roomId).map((m) => m.stream_id));
+      this._ringer.update(this.rooms.all());
       this._draw();
     });
     AppState.on("currentRoomId", (_key, roomId) => {
@@ -126,11 +154,16 @@ export class Calls implements CallHandlers {
       this._draw();
     });
     AppState.on("homeViewActive", () => this._draw());
-    AppState.on("roomListCache", () => this._draw());
+    AppState.on("roomListCache", () => {
+      // Which rooms are direct messages, and which are muted.
+      this._ringer.update(this.rooms.all());
+      this._draw();
+    });
     AppState.on("loggedIn", (_key, loggedIn) => {
       if (loggedIn) return;
       void this.leave();
       this.rooms.clear();
+      this._ringer.clear();
     });
     window.setInterval(() => {
       if (this._active) this._view?.setClock(clock(Date.now() - this._active.joinedAt));
@@ -145,6 +178,13 @@ export class Calls implements CallHandlers {
       await listen<string[]>("quark://sync/calls", ({ payload }) => {
         for (const roomId of payload) void this.rooms.refresh(roomId);
       });
+      await listen<{ room_id: string; action: "join" | "decline" | "open" }>("quark://calls/notice", ({ payload }) => {
+        const { room_id: roomId, action } = payload;
+        if (action === "decline") this._ringer.settle(roomId, true);
+        else if (action === "join") void this.answer(roomId);
+        // It goes on ringing: opening the room is a look at who it is.
+        else void selectRoom(roomId);
+      });
     }
     await this.rooms.load().catch((e: unknown) => console.error("[calls] could not read the calls:", e));
     // Quark crashed in a call, or was killed: take the entry it left behind out.
@@ -157,7 +197,12 @@ export class Calls implements CallHandlers {
 
   run(action: string): void {
     switch (action) {
-      case "call-join": return void this.join(false);
+      case "call-join": return this.join(false);
+      case "call-answer": return void this.answer();
+      case "call-decline": {
+        const [ring] = this._ringer.rings;
+        return ring && this._ringer.settle(ring.roomId, true);
+      }
       case "call-leave": return void this.leave();
       case "call-mute": return this.mute();
       case "call-camera": return this.camera();
@@ -168,10 +213,24 @@ export class Calls implements CallHandlers {
     }
   }
 
-  async join(muted: boolean): Promise<void> {
+  /** Join the open room's call. */
+  join(muted: boolean): void {
     const roomId = AppState.get("currentRoomId");
-    if (!roomId || this._joining || this._active?.roomId === roomId) return;
+    if (roomId) void this._join(roomId, muted);
+  }
+
+  /** Go to a room that is ringing, or the first one that is, and join. */
+  async answer(roomId = this._ringer.rings[0]?.roomId): Promise<void> {
+    if (!roomId) return;
+    this._ringer.settle(roomId);
+    await selectRoom(roomId);
+    await this._join(roomId, false);
+  }
+
+  private async _join(roomId: string, muted: boolean): Promise<void> {
+    if (this._joining || this._active?.roomId === roomId) return;
     this._joining = true;
+    this._ringer.settle(roomId);
     this._draw();
     try {
       const call = await this._callIn(roomId);
@@ -354,6 +413,16 @@ export class Calls implements CallHandlers {
     this._drawLine();
     this._drawRows();
     this._drawPanel();
+    this._drawRings();
+  }
+
+  private _drawRings(): void {
+    const leaves = this._active ? this._roomName(this._active.roomId) : null;
+    this._cards?.show(
+      this._ringer.rings.map(({ roomId, caller, text, anonymous }) => ({
+        roomId, text, leaves, ...this._face(anonymous ? undefined : caller, "?"),
+      })),
+    );
   }
 
   private _drawHeader(): void {
@@ -410,10 +479,13 @@ export class Calls implements CallHandlers {
       picture: !!media.preview,
     });
     const alone = tiles.length === 1;
+    const direct = AppState.get("roomListCache").find((r) => r.room_id === roomId)?.is_direct;
+    // Only while it can still be ringing there.
+    const calling = direct && Date.now() - active.joinedAt < RING_MS;
     this._view!.show({
       title: this._roomName(roomId),
       tiles,
-      state: !active.entered ? "connecting…" : alone ? "waiting for others" : `${tiles.length} in the call`,
+      state: !active.entered ? "connecting…" : alone ? (calling ? "calling…" : "waiting for others") : `${tiles.length} in the call`,
       muted: media.muted,
       camera: media.camera,
       sharing: media.sharing,

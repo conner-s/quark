@@ -32,6 +32,13 @@ calls.set("!dev:matrix.org", {
   can_join: true,
   members: [member("alice", 12), member("bob", 9, { muted: true })],
 });
+// Alice calls as soon as you open the app.
+calls.set("!dm-alice:matrix.org", {
+  ...call("!dm-alice:matrix.org"),
+  access: access(),
+  can_join: true,
+  members: [member("alice", 0)],
+});
 calls.set("!dm-bob:matrix.org", { ...call("!dm-bob:matrix.org"), access: access(), can_join: true });
 
 export function mockCallInvoke(command: string, args: Record<string, unknown>): unknown {
@@ -53,6 +60,9 @@ export function mockCallInvoke(command: string, args: Record<string, unknown>): 
       return null;
     case "leave_call":
       calls.set(roomId, { ...call(roomId), members: others });
+      return null;
+    case "show_call_notice":
+    case "close_call_notice":
       return null;
   }
   throw new Error(`no mock for ${command}`);

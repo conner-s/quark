@@ -211,6 +211,10 @@ pub fn run() {
             calls::rooms::enter_call,
             #[cfg(feature = "webrtc-spike")]
             calls::rooms::leave_call,
+            #[cfg(feature = "webrtc-spike")]
+            calls::ring::show_call_notice,
+            #[cfg(feature = "webrtc-spike")]
+            calls::ring::close_call_notice,
             // Auth
             commands::login,
             commands::logout,

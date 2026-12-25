@@ -62,6 +62,7 @@ pub struct CallMember {
     pub avatar_url: Option<String>,
     /// Their stream in the VDO.Ninja room.
     pub stream_id: String,
+    /// By the server's clock, like `expires_ts`.
     pub joined_ts: u64,
     pub expires_ts: u64,
     pub muted: bool,
@@ -86,6 +87,7 @@ pub struct RoomCall {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OwnEntry {
     pub stream_id: String,
+    /// By this device's clock.
     pub joined_ts: u64,
     pub muted: bool,
     pub camera: bool,
@@ -103,10 +105,11 @@ struct MemberEvent {
 #[derive(Deserialize)]
 struct MemberContent {
     stream_id: String,
+    /// How long they had been in the call when they sent this, in ms. That and
+    /// `expires` count from when the server got the event: people's clocks differ
+    /// by more than they would notice.
     #[serde(default)]
-    joined_ts: Option<u64>,
-    /// Lifetime in ms, counted from when the server got the event: people's
-    /// clocks differ by more than they would notice.
+    since_join: u64,
     expires: u64,
     #[serde(default)]
     muted: bool,
@@ -140,7 +143,7 @@ fn read_member(event: &Value, now: u64) -> Option<CallMember> {
         display_name: None,
         avatar_url: None,
         stream_id: content.stream_id,
-        joined_ts: content.joined_ts.unwrap_or(event.origin_server_ts),
+        joined_ts: event.origin_server_ts.saturating_sub(content.since_join),
         expires_ts,
         muted: content.muted,
         camera: content.camera,
@@ -269,7 +272,7 @@ async fn write_entry(client: &Client, room_id: &str, content: Value) -> Result<(
 fn entry_content(entry: &OwnEntry) -> Value {
     json!({
         "stream_id": entry.stream_id,
-        "joined_ts": entry.joined_ts,
+        "since_join": now_ms().saturating_sub(entry.joined_ts),
         "expires": EXPIRES.as_millis() as u64,
         "muted": entry.muted,
         "camera": entry.camera,
@@ -396,7 +399,7 @@ mod tests {
     }
 
     fn in_call(stream_id: &str) -> Value {
-        json!({ "stream_id": stream_id, "joined_ts": 1, "expires": 300_000 })
+        json!({ "stream_id": stream_id, "since_join": 9_000, "expires": 300_000 })
     }
 
     fn levels(own: i64) -> Value {
@@ -409,6 +412,8 @@ mod tests {
         let member = read_member(&event, 300_999).unwrap();
         assert_eq!((member.user_id.as_str(), member.device_id.as_str()), (ADA, "PHONE_1"));
         assert_eq!(member.expires_ts, 301_000);
+        // Longer ago than the server has been counting.
+        assert_eq!(member.joined_ts, 0);
         assert_eq!(read_member(&event, 301_000), None);
     }
 
@@ -444,7 +449,7 @@ mod tests {
                 left,
                 levels(100),
                 state_event(CALL_EVENT, "", ME, json!({ "room": "quark_x", "password": "pw" })),
-                entry(ADA, "_@ada:example.org_A", now, json!({ "stream_id": "a", "joined_ts": 2, "expires": 300_000, "muted": true })),
+                entry(ADA, "_@ada:example.org_A", now, json!({ "stream_id": "a", "expires": 300_000, "muted": true })),
                 entry(ME, "_@me:example.org_QUARKTEST", now, in_call("me")),
                 entry(ADA, "_@ada:example.org_OLD", now - 400_000, in_call("old")),
                 entry(ADA, "_@ada:example.org_LEFT", now, json!({})),

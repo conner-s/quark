@@ -23,6 +23,7 @@ use tauri::{
     AppHandle, Context, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
+pub mod ring;
 pub mod rooms;
 
 const WINDOW_LABEL: &str = "webrtc-spike";
@@ -54,6 +55,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
         allow_capture_in(&main);
     }
     rooms::leave_on_close(app);
+    ring::setup(app);
     if std::env::var_os(OPEN_ENV).is_none() {
         return;
     }
@@ -194,6 +196,17 @@ pub struct DeviceChoice {
     pub label: String,
 }
 
+/// Which rooms ring when a call starts in them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RingFor {
+    /// Direct messages ring; other rooms get one quiet notice.
+    #[default]
+    Direct,
+    All,
+    None,
+}
+
 /// Settings → Calls, kept in `calls.toml` in the config directory. Separate from
 /// config.toml so that builds without calls never see it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -202,6 +215,7 @@ pub struct CallSettings {
     pub echo_cancellation: bool,
     pub noise_suppression: bool,
     pub auto_gain: bool,
+    pub ring_for: RingFor,
     pub microphone: DeviceChoice,
     pub speaker: DeviceChoice,
     pub camera: DeviceChoice,
@@ -213,6 +227,7 @@ impl Default for CallSettings {
             echo_cancellation: true,
             noise_suppression: true,
             auto_gain: true,
+            ring_for: RingFor::default(),
             microphone: DeviceChoice::default(),
             speaker: DeviceChoice::default(),
             camera: DeviceChoice::default(),
@@ -316,6 +331,7 @@ mod tests {
         assert_eq!(load_settings(dir.path()).unwrap(), CallSettings::default());
         let settings = CallSettings {
             echo_cancellation: false,
+            ring_for: RingFor::All,
             speaker: DeviceChoice { id: "1A2B".into(), label: "Headset \"Pro\"".into() },
             ..CallSettings::default()
         };
@@ -328,6 +344,7 @@ mod tests {
         let settings: CallSettings = toml::from_str("[microphone]\nlabel = \"Yeti\"").unwrap();
         assert_eq!(settings.microphone.label, "Yeti");
         assert!(settings.echo_cancellation);
+        assert_eq!(settings.ring_for, RingFor::Direct);
     }
 
     #[test]

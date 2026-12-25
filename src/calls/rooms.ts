@@ -51,6 +51,11 @@ export const setUpCall = (roomId: string) => invoke<void>("set_up_call", { roomI
 export const enterCall = (roomId: string, entry: OwnEntry) => invoke<void>("enter_call", { roomId, entry });
 export const leaveCall = (roomId: string) => invoke<void>("leave_call", { roomId });
 
+/** Put a desktop notification up for a room's call, in place of the one it has. */
+export const showCallNotice = (roomId: string, kind: "ringing" | "started" | "missed", title: string, body: string) =>
+  invoke<void>("show_call_notice", { roomId, kind, title, body });
+export const closeCallNotice = (roomId: string) => invoke<void>("close_call_notice", { roomId });
+
 /** What a member is called: their name in the room, or the first part of their ID. */
 export function memberName(member: Pick<CallMember, "user_id" | "display_name">): string {
   return member.display_name || member.user_id.replace(/^@([^:]+):.*$/, "$1");
@@ -73,6 +78,10 @@ export class CallRooms {
 
   get(roomId: string | null): RoomCall | undefined {
     return roomId === null ? undefined : this._calls.get(roomId);
+  }
+
+  all(): RoomCall[] {
+    return [...this._calls.values()];
   }
 
   /** Rooms with someone in their call. */

@@ -15,7 +15,14 @@ export interface DeviceChoice {
   label: string;
 }
 
+/**
+ * Which rooms ring when a call starts: direct messages (other rooms get one
+ * quiet notice), every room, or none, which also leaves out the notice.
+ */
+export type RingFor = "direct" | "all" | "none";
+
 export interface CallSettings {
+  ring_for: RingFor;
   microphone: DeviceChoice;
   speaker: DeviceChoice;
   camera: DeviceChoice;
@@ -27,6 +34,7 @@ export interface CallSettings {
 export const SYSTEM_DEFAULT: DeviceChoice = { id: "", label: "" };
 
 export const DEFAULT_CALL_SETTINGS: CallSettings = {
+  ring_for: "direct",
   microphone: SYSTEM_DEFAULT,
   speaker: SYSTEM_DEFAULT,
   camera: SYSTEM_DEFAULT,

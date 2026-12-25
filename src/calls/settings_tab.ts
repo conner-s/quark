@@ -9,8 +9,9 @@ import { showError } from "../ui/NotificationToast.js";
 import type { SettingsTabContext } from "../ui/settings/types.js";
 import { audioConstraints, deviceOptions, findDevice, levelBar, levelMeter, useSpeaker, videoConstraints } from "./devices.js";
 import { getCallSettings, setCallSettings, SYSTEM_DEFAULT } from "./settings.js";
+import { playChime, playRing } from "./sounds.js";
 import { showCapture } from "./webkitgtk.js";
-import type { CallSettings, DeviceChoice } from "./settings.js";
+import type { CallSettings, DeviceChoice, RingFor } from "./settings.js";
 
 type DeviceKey = "microphone" | "speaker" | "camera";
 type ProcessingKey = "echo_cancellation" | "noise_suppression" | "auto_gain";
@@ -25,6 +26,12 @@ const PROCESSING: [ProcessingKey, keyof MediaTrackSupportedConstraints, string][
   ["echo_cancellation", "echoCancellation", "Echo cancellation (turn off if you always wear headphones)"],
   ["noise_suppression", "noiseSuppression", "Noise suppression"],
   ["auto_gain", "autoGainControl", "Automatic volume"],
+];
+
+const RING_FOR: [RingFor, string][] = [
+  ["direct", "Direct messages"],
+  ["all", "Every room"],
+  ["none", "Nothing"],
 ];
 
 /** How long the microphone may stay silent before the hint says so. */
@@ -147,6 +154,27 @@ export async function buildCallSettings({ content, controls }: SettingsTabContex
     selects.speaker.disabled = true;
     section.append(hint("This webview always plays on the system's default speaker."));
   }
+
+  // ── Ringing ───────────────────────────────────────────────────────────────
+
+  section.append(controls.sectionTitle("Ring for"));
+  const ring = new DeviceTest(content, "play ringtone", async (live) => {
+    const context = live.audioContext();
+    const tone = context.createMediaStreamDestination();
+    playRing(context, tone, 1);
+    await live.play(tone.stream, settings.speaker);
+    live.after(1600);
+  });
+  const ringRow = document.createElement("div");
+  ringRow.className = "settings-dialog__row";
+  ringRow.append(ring.button);
+  const ringFor = controls.selectRow("Calls in", settings.ring_for, RING_FOR, (choice) => save({ ring_for: choice as RingFor }));
+  ringFor.querySelector("select")!.setAttribute("aria-label", "ring for");
+  section.append(
+    ringFor,
+    hint('With "Direct messages", other rooms show one quiet notice. Muted rooms never ring.'),
+    ringRow,
+  );
 
   // ── Camera ────────────────────────────────────────────────────────────────
 
@@ -328,23 +356,6 @@ function fillSelect(select: HTMLSelectElement, devices: MediaDeviceInfo[], kind:
     select.append(group);
   }
   select.value = chosen?.id ?? choice.id;
-}
-
-/** Two rising notes, twice: easy to tell from a system sound. */
-function playChime(context: AudioContext, destination: AudioNode): void {
-  const start = context.currentTime + 0.1;
-  [523, 784, 523, 784].forEach((frequency, i) => {
-    const at = start + i * 0.32;
-    const note = context.createOscillator();
-    const volume = context.createGain();
-    note.frequency.value = frequency;
-    volume.gain.setValueAtTime(0, at);
-    volume.gain.linearRampToValueAtTime(0.35, at + 0.02);
-    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.3);
-    note.connect(volume).connect(destination);
-    note.start(at);
-    note.stop(at + 0.32);
-  });
 }
 
 function hint(text: string): HTMLElement {
