@@ -283,6 +283,10 @@
         # `--override-input nixpkgs <nixos-26.11 or newer>`.
         // pkgs.lib.optionalAttrs (pkgs.stdenv.hostPlatform.isLinux && pkgs ? librice) {
           quark-webrtc = quark.override { withWebRTC = true; };
+          # The same app in about a minute instead of four, for testing a change.
+          quark-webrtc-dev = pkgs.callPackage ./nix/webrtc-dev.nix {
+            quark-webrtc = quark.override { withWebRTC = true; };
+          };
         };
 
         devShells.default = pkgs.mkShell {

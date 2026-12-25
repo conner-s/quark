@@ -7,6 +7,8 @@ pub mod clipboard_files;
 pub mod commands;
 pub mod config;
 pub mod devtools;
+#[cfg(feature = "webrtc-spike")]
+mod disk_assets;
 #[cfg(target_os = "linux")]
 pub mod desktop_open;
 pub mod events;
@@ -530,7 +532,13 @@ pub fn run() {
             let _ = window;
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build({
+            let context = tauri::generate_context!();
+            // Fork spike (PATCHES.md): test builds can load the frontend from disk
+            #[cfg(feature = "webrtc-spike")]
+            let context = disk_assets::apply(context);
+            context
+        })
         .unwrap_or_else(|e| {
             eprintln!("[quark] FATAL: {e}");
             std::process::exit(1);
