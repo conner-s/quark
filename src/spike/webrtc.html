@@ -1,54 +1,85 @@
 <!DOCTYPE html>
-<!-- WebRTC spike: fork-only and throwaway (PATCHES.md, src-tauri/src/calls.rs).
+<!-- The test call: fork-only and throwaway (PATCHES.md, src-tauri/src/calls.rs).
      Not part of the app. Vite bundles it only when QUARK_WEBRTC_SPIKE is set,
      and nothing in the app links here. The app's CSP applies, so no inline
      script or style. -->
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Quark WebRTC spike</title>
+    <title>Quark test call</title>
+    <link rel="stylesheet" href="../style/base.css" />
+    <link rel="stylesheet" href="../theme/vars.css" />
+    <link rel="stylesheet" href="../calls/panel.css" />
     <link rel="stylesheet" href="./webrtc.css" />
   </head>
   <body>
-    <h1>WebRTC spike</h1>
+    <main id="page" class="test-call">
+      <header class="room-header">
+        <span class="room-header__avatar-fallback test-call__avatar" aria-hidden="true">T</span>
+        <div class="room-header__left">
+          <h1 class="room-header__name">test call</h1>
+          <span class="room-header__sep">&nbsp;· </span>
+          <span class="room-header__topic">check that picture and sound go both ways</span>
+        </div>
+      </header>
 
-    <div class="row">
-      <label>my stream <input id="mine" spellcheck="false" /></label>
-      <label>their stream <input id="theirs" spellcheck="false" /></label>
-      <label>password <input id="password" spellcheck="false" placeholder="VDO.Ninja's default" /></label>
-      <label><input id="verbose" type="checkbox" /> SDK debug log</label>
-    </div>
+      <section id="panel" class="call-panel" aria-label="Call">
+        <div id="stage" class="call-panel__stage">
+          <div id="welcome" class="call-tile">
+            <div class="call-tile__note">
+              <p>Call yourself from your phone, or from a browser on another computer.</p>
+              <button id="start" type="button" class="call-btn">[start test call]</button>
+              <p class="test-call__dim">
+                Uses the microphone, speaker and camera from Settings → Calls in Quark's main window.
+              </p>
+            </div>
+          </div>
+          <div id="waiting" class="call-tile" hidden>
+            <div class="call-tile__note">
+              <p id="waiting-text"></p>
+              <input id="link" class="settings-dialog__text-input" readonly aria-label="Link for the other side" />
+              <div class="test-call__actions">
+                <button id="copy" type="button" class="call-btn">[copy link]</button>
+                <button id="view" type="button" class="call-btn call-btn--quiet">[look again]</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="bar" class="call-bar">
+          <div id="state" class="call-bar__state" role="status"></div>
+        </div>
+      </section>
 
-    <div class="row">
-      <button id="start">Start</button>
-      <button id="view" disabled>View again</button>
-      <button id="screen">Share screen</button>
-      <button id="stop" disabled>Stop</button>
-    </div>
-
-    <div class="row">
-      <label class="grow">other side <input id="link" readonly /></label>
-      <button id="copy">Copy link</button>
-      <button id="report">Copy report</button>
-    </div>
-
-    <ul id="checks"></ul>
-    <div class="levels">
-      <span>your sound</span> <span id="my-level"></span>
-      <span>their sound</span> <span id="their-level"></span>
-    </div>
-
-    <pre id="log"></pre>
-
-    <div class="videos">
-      <figure>
-        <video id="local" autoplay muted playsinline></video>
-        <figcaption>local (muted here)</figcaption>
-      </figure>
-      <div id="remote" class="videos"></div>
-    </div>
-
-    <pre id="stats"></pre>
+      <section class="test-call__info" aria-label="Test results">
+        <ul id="checks" class="test-call__checks"></ul>
+        <details class="test-call__details">
+          <summary>options</summary>
+          <div class="test-call__fields">
+            <label>my stream <input id="mine" class="settings-dialog__text-input" spellcheck="false" /></label>
+            <label>their stream <input id="theirs" class="settings-dialog__text-input" spellcheck="false" /></label>
+            <label>
+              password
+              <input
+                id="password"
+                class="settings-dialog__text-input"
+                spellcheck="false"
+                placeholder="VDO.Ninja's default"
+              />
+            </label>
+            <label class="settings-dialog__checkbox-label"><input id="verbose" type="checkbox" /> SDK debug log</label>
+          </div>
+        </details>
+        <details class="test-call__details">
+          <summary>streams</summary>
+          <pre id="stats"></pre>
+        </details>
+        <div class="test-call__log-header">
+          <span>log</span>
+          <button id="report" type="button" class="call-btn">[copy report]</button>
+        </div>
+        <pre id="log" class="test-call__log"></pre>
+      </section>
+    </main>
 
     <script type="module" src="./webrtc.ts"></script>
   </body>

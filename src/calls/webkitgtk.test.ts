@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { withoutRtx } from "./webkitgtk.js";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { withoutRtx, showCapture } from "./webkitgtk.js";
 
 // Cut down from an offer by Firefox on vdo.ninja.
 const OFFER = [
@@ -41,5 +41,35 @@ describe("withoutRtx", () => {
   it("leaves an offer without them alone", () => {
     const plain = withoutRtx(OFFER);
     expect(withoutRtx(plain)).toBe(plain);
+  });
+});
+
+describe("showCapture", () => {
+  function video(readyState: number) {
+    const element = { srcObject: null as unknown, readyState, play: vi.fn(async () => {}) };
+    return element as unknown as HTMLVideoElement & { play: ReturnType<typeof vi.fn> };
+  }
+  const stream = {} as MediaStream;
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("attaches the stream again while no picture comes, but not for ever", () => {
+    const blank = video(0);
+    void showCapture(blank, stream);
+    vi.advanceTimersByTime(60_000);
+    expect(blank.play).toHaveBeenCalledTimes(5);
+    expect(blank.srcObject).toBe(stream);
+  });
+
+  it("leaves a working preview alone, and one that has moved on", () => {
+    const working = video(4);
+    void showCapture(working, stream);
+    const stopped = video(0);
+    void showCapture(stopped, stream);
+    stopped.srcObject = null;
+    vi.advanceTimersByTime(60_000);
+    expect(working.play).toHaveBeenCalledOnce();
+    expect(stopped.play).toHaveBeenCalledOnce();
+    expect(stopped.srcObject).toBeNull();
   });
 });

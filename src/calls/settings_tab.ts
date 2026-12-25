@@ -9,6 +9,7 @@ import { showError } from "../ui/NotificationToast.js";
 import type { SettingsTabContext } from "../ui/settings/types.js";
 import { audioConstraints, deviceOptions, findDevice, levelBar, levelMeter, useSpeaker, videoConstraints } from "./devices.js";
 import { getCallSettings, setCallSettings, SYSTEM_DEFAULT } from "./settings.js";
+import { showCapture } from "./webkitgtk.js";
 import type { CallSettings, DeviceChoice } from "./settings.js";
 
 type DeviceKey = "microphone" | "speaker" | "camera";
@@ -159,14 +160,14 @@ export async function buildCallSettings({ content, controls }: SettingsTabContex
   const camera = new DeviceTest(content, "show camera", async (live) => {
     const stream = live.keep(await media.getUserMedia({ video: videoConstraints(settings, known) }));
     await refreshDevices();
-    preview.srcObject = stream;
     preview.hidden = false;
     live.onStop(() => {
       preview.srcObject = null;
       preview.hidden = true;
       cameraHint.textContent = "";
     });
-    await preview.play();
+    await showCapture(preview, stream);
+    if (preview.srcObject !== stream) return;
     const track = stream.getVideoTracks()[0];
     const { width, height, frameRate } = track.getSettings();
     cameraHint.textContent = `${track.label} · ${width}×${height}${frameRate ? ` at ${Math.round(frameRate)} fps` : ""}`;

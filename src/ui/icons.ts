@@ -11,7 +11,7 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Build an `<svg class="icon">` on a 24×24 grid from stroke-only children. */
-function strokeIcon(children: Array<[string, Record<string, string>]>): SVGSVGElement {
+export function strokeIcon(children: Array<[string, Record<string, string>]>): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "icon");
   svg.setAttribute("viewBox", "0 0 24 24");

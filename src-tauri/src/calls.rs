@@ -66,7 +66,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
         }
     };
     let window = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App(PAGE.into()))
-        .title("Quark WebRTC spike")
+        .title("Quark test call")
         // Not only for a separate profile. On Linux, windows that share a data
         // directory share one `tauri://` handler, the first window's, and the
         // response hook below would never run.

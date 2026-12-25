@@ -77,3 +77,24 @@ export function installWebRtcWorkarounds(): void {
     }
   };
 }
+
+/**
+ * Show a camera or screen you opened yourself. If `video` gets the stream just as
+ * a camera that was off starts, WebKitGTK sometimes misses the first picture and
+ * then never shows any, so attach the stream again when none comes. Not for the
+ * other side's stream: that one may take its time.
+ */
+export function showCapture(video: HTMLVideoElement, stream: MediaStream, tries = 5): Promise<void> {
+  video.srcObject = stream;
+  if (tries > 1) {
+    window.setTimeout(() => {
+      if (video.srcObject !== stream || video.readyState >= HTMLMediaElement.HAVE_METADATA) return;
+      video.srcObject = null;
+      void showCapture(video, stream, tries - 1);
+    }, 1000);
+  }
+  // Attaching again, or something else, interrupts this one: not a failure.
+  return video.play().catch((e: unknown) => {
+    if ((e as Error).name !== "AbortError") throw e;
+  });
+}

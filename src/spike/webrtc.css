@@ -1,115 +1,131 @@
-/* WebRTC spike page (PATCHES.md). Standalone: it shares nothing with base.css. */
-:root {
-  color-scheme: dark;
-  font: 13px/1.5 ui-monospace, "JetBrains Mono", monospace;
+/* The test call's window (PATCHES.md): the call panel from src/calls/panel.css,
+   with the test's results where a room has its chat. */
+.test-call {
+  display: grid;
+  grid-template-rows: auto minmax(200px, 11fr) minmax(0, 9fr);
+  height: 100%;
 }
 
-body {
-  margin: 16px;
-  background: #111;
-  color: #ddd;
+.test-call > .call-panel {
+  border-bottom: var(--frame-width) var(--frame-line) var(--border-color);
 }
 
-h1 {
-  margin: 0 0 12px;
-  font-size: 15px;
+/* The call beside the results, when there is room for a column. */
+.test-call--beside {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 300px;
 }
 
-.row {
+.test-call--beside > .room-header {
+  grid-column: 1 / -1;
+}
+
+.test-call--beside > .call-panel {
+  grid-area: 2 / 2;
+  border-bottom: 0;
+  border-left: var(--frame-width) var(--frame-line) var(--border-color);
+}
+
+.test-call h1 {
+  font-size: inherit;
+}
+
+.test-call__avatar {
+  color: var(--accent-primary);
+}
+
+.test-call__dim {
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+  font-size: calc(var(--font-size) - 1px);
+}
+
+#link {
+  width: 100%;
+  min-height: 28px;
+}
+
+.test-call__actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.grow,
-.grow input {
-  flex: 1;
-}
-
-.grow {
-  display: flex;
-  align-items: center;
   gap: 8px;
 }
 
-input:not([type="checkbox"]),
-button {
-  padding: 3px 8px;
-  border: 1px solid #555;
-  background: #1c1c1c;
-  color: inherit;
-  font: inherit;
+.test-call [hidden]:not(video) {
+  display: none;
 }
 
-button:disabled {
-  color: #666;
+/* ── Results ───────────────────────────────────────────────────────────── */
+
+.test-call__info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 10px 12px;
+  overflow: auto;
 }
 
-.videos {
+.test-call__checks {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.test-call__checks li {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 0 1ch;
 }
 
-figure {
-  margin: 0;
+.test-call__check--ok .test-call__mark,
+.test-call__level {
+  color: var(--accent-success);
 }
 
-video {
-  display: block;
-  width: min(400px, 45vw);
-  aspect-ratio: 4 / 3;
-  background: #000;
+.test-call__check--bad {
+  color: var(--accent-warning);
 }
 
-figcaption {
-  color: #999;
+.test-call__level {
+  margin-left: auto;
+  white-space: nowrap;
 }
 
-pre {
-  margin: 12px 0 0;
+.test-call__details summary {
+  width: max-content;
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+  cursor: pointer;
+}
+
+.test-call__details summary:hover {
+  color: var(--accent-primary);
+}
+
+.test-call__details pre,
+.test-call__log {
+  font-family: var(--font-family);
+  font-size: calc(var(--font-size) - 2px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-#stats {
-  color: #8c8;
+.test-call__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 6px 0;
 }
 
-/* Above the videos and a fixed height, so it shows in a window of any size. */
-#log {
-  height: 11em;
-  margin: 0 0 12px;
-  overflow: auto;
-  border: 1px solid #333;
+.test-call__log-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+}
+
+.test-call__log {
+  flex: 1 0 7em;
+  min-height: 0;
   padding: 4px 8px;
-}
-
-#checks {
-  margin: 0 0 8px;
-  padding: 0;
-  list-style: none;
-  font-size: 15px;
-}
-
-#checks .ok {
-  color: #7d7;
-}
-
-#checks .bad {
-  color: #fb5;
-}
-
-.levels {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0 12px;
-  margin-bottom: 10px;
-}
-
-#my-level,
-#their-level {
-  color: #7d7;
+  overflow: auto;
+  border: var(--frame-width) var(--frame-line) var(--border-color);
+  border-radius: var(--frame-radius);
 }

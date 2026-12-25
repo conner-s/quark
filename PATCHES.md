@@ -27,7 +27,8 @@ Last reconciled against `upstream/main` on **2026-12-08** (`dc818ec`, v0.24.0 �
 Step 1 of calls: prove that Quark's webview can send and receive audio and video on Linux.
 A test page in its own window publishes the camera and microphone and views a second
 stream through the VDO.Ninja SDK, with a browser on vdo.ninja as the other side. No Matrix
-events and no call UI. Written 2026-12-16 on `spike/webrtc`, cut from `integration`;
+events. The page draws its call with the design's tiles and buttons (`src/calls/panel.*`), which
+real calls will use too, and has the design's keys (`gc` `gm` `gv` `gs` `gl` `gq`). Written 2026-12-16 on `spike/webrtc`, cut from `integration`;
 folded in 2026-12-20 and that branch deleted. Settings → Calls (choose and test the
 microphone, speaker and camera; saved in `calls.toml`) added 2026-12-24. `src/calls/` is meant
 to outlive the spike: it holds the devices, the settings and the WebKitGTK workarounds that real
@@ -44,12 +45,12 @@ when started with `QUARK_WEBRTC_SPIKE=1`.
 
 | Files | What |
 | --- | --- |
-| `src/calls/` (new) | Settings → Calls (`tab.ts`, `settings_tab.*`), its storage (`settings.ts`), finding and using devices (`devices.ts`), and the `RTCPeerConnection` workarounds (`webkitgtk.ts`). |
+| `src/calls/` (new) | Settings → Calls (`tab.ts`, `settings_tab.*`), its storage (`settings.ts`), finding and using devices (`devices.ts`), a call's tiles, buttons and icons (`panel.ts`, `panel.css`, `icons.ts`), and the `RTCPeerConnection` workarounds (`webkitgtk.ts`). |
 | `src-tauri/src/calls.rs`, `src/spike/` (new) | The test window and its page, `calls.toml`, and microphone, camera and speaker access for the main window. `calls.rs` enables WebKitGTK's `enable-media-stream` and `enable-webrtc` on that window, grants it camera, microphone and screen capture, and adds VDO.Ninja's two hosts to `connect-src` in the CSP header of its responses (which needs the window's own data directory: Tauri registers one `tauri://` handler per directory on Linux). |
 | `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Nothing in the app imports it. |
-| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts`, `src/ui/settings/registry.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, two commands and `calls::setup` before `devtools::apply`; when `QUARK_WEBRTC_SPIKE` is set at build time, the page as a second Vite input and `import.meta.env.QUARK_CALLS`; the Calls tab when that is true. |
+| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `vite.config.ts`, `src/ui/settings/registry.ts`, `src/ui/icons.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, two commands and `calls::setup` before `devtools::apply`; when `QUARK_WEBRTC_SPIKE` is set at build time, the page as a second Vite input and `import.meta.env.QUARK_CALLS`; the Calls tab when that is true; `strokeIcon` exported. |
 
 Every file but the new paths is upstream-owned, so a sync can conflict on any of the
 hooks. The `pnpmDeps` hash will conflict whenever upstream or `feat/code-highlighting`
@@ -81,6 +82,8 @@ these.) Each has a workaround in `src/calls/` unless it says otherwise:
   a WebKit patch.
 - It can't look up the `.local` names browsers hide their address behind, unless the machine
   resolves mDNS. Calls then depend on the other side reaching this one first, or on its TURN.
+- A preview of your own camera can stay blank if it is attached just as a camera that was off
+  starts. `showCapture()` attaches it again. (Every cold start before, none of 5 after.)
 - `MediaRecorder` records nothing. Device ids differ per profile, so devices are also matched by
   name. Only echo cancellation is offered; there is no noise suppression or automatic gain.
 - No RTP bandwidth estimation without `gst-plugins-rs`, which is not in the wrapper.
