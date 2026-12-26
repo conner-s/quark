@@ -33,7 +33,11 @@ export class RevisionHistoryDialog extends DialogBase {
     this.content.appendChild(footer);
   }
 
-  show(eventId: string, originalBody: string): void {
+  /**
+   * `author` is who sent the message. The homeserver returns every event that
+   * claims to edit it, whoever sent it, and only the author's own count.
+   */
+  show(eventId: string, originalBody: string, author: string | undefined): void {
     this._listEl.innerHTML = "";
 
     // Show original as the first version
@@ -44,10 +48,11 @@ export class RevisionHistoryDialog extends DialogBase {
 
     this.reveal();
 
-    void getMessageRevisions(roomId, eventId).then((revisions) => {
+    void getMessageRevisions(roomId, eventId).then((all) => {
       if (!this.isVisible()) return; // dialog closed while loading
       this._listEl.innerHTML = "";
       this._renderRevision(originalBody, null, 0);
+      const revisions = all.filter((rev) => rev.sender === author);
       for (const rev of revisions) {
         this._renderRevision(rev.body, rev.timestamp, revisions.indexOf(rev) + 1);
       }

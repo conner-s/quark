@@ -322,18 +322,7 @@ export function roomInfoToEntry(r: RoomInfo): RoomEntry {
  * The returned array can be passed directly to timelineEventToMessage.
  */
 export function _applyEdits(events: TimelineEvent[]): TimelineEvent[] {
-  // Collect latest edit per original event ID
-  const latestEdit = new Map<string, TimelineEvent>();
-  for (const e of events) {
-    if (e.is_edit && e.relates_to_event_id) {
-      const existing = latestEdit.get(e.relates_to_event_id);
-      if (!existing || e.timestamp > existing.timestamp) {
-        latestEdit.set(e.relates_to_event_id, e);
-      }
-    }
-  }
-  if (latestEdit.size === 0) return events.filter((e) => !e.is_edit);
-
+  const latestEdit = latestEdits(events);
   return events
     .filter((e) => !e.is_edit)
     .map((e) => {
@@ -341,6 +330,24 @@ export function _applyEdits(events: TimelineEvent[]): TimelineEvent[] {
       if (!edit) return e;
       return { ...e, body: edit.body, formatted_body: edit.formatted_body, was_edited: true, original_body: e.body };
     });
+}
+
+/**
+ * The edit that counts for each message in `events`: the newest one its own
+ * author sent. The spec says to ignore any other (client-server API, "Validity
+ * of replacement events").
+ */
+function latestEdits(events: readonly TimelineEvent[]): Map<string, TimelineEvent> {
+  const author = new Map<string, string>();
+  for (const e of events) if (!e.is_edit) author.set(e.event_id, e.sender);
+  const latest = new Map<string, TimelineEvent>();
+  for (const e of events) {
+    const target = e.relates_to_event_id;
+    if (!e.is_edit || !target || author.get(target) !== e.sender) continue;
+    const existing = latest.get(target);
+    if (!existing || e.timestamp > existing.timestamp) latest.set(target, e);
+  }
+  return latest;
 }
 
 /** A thread root's reply count, and the loaded replies that count includes. */
@@ -408,13 +415,7 @@ export const _replyPreviewCache = new Map<string, ReplyPreviewData>();
  * quotes what the timeline shows rather than the pre-edit words.
  */
 export function replyPreviewFromEvent(parent: TimelineEvent, edits?: readonly TimelineEvent[]): ReplyPreviewData {
-  let latestEdit: TimelineEvent | undefined;
-  for (const ev of edits ?? []) {
-    if (ev.is_edit && ev.relates_to_event_id === parent.event_id
-        && (!latestEdit || ev.timestamp > latestEdit.timestamp)) {
-      latestEdit = ev;
-    }
-  }
+  const latestEdit = latestEdits([parent, ...(edits ?? [])]).get(parent.event_id);
   // An edit's m.new_content carries no reply fallback. The original does if it
   // is itself a reply — its body starts with the quote of *its* parent, so
   // strip it and show the parent's own words, not its grandparent's.

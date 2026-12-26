@@ -107,6 +107,17 @@ describe("_applyEdits", () => {
     expect(out[0].body).toBe("v2");
   });
 
+  it("ignores an edit by anyone but the message's author", () => {
+    const original = makeEvent({ event_id: "$1", sender: "@alice:x", body: "ship it on Friday" });
+    const own = makeEvent({ event_id: "$2", sender: "@alice:x", body: "ship it on Monday", is_edit: true, relates_to_event_id: "$1", timestamp: 2000 });
+    const forged = makeEvent({ event_id: "$3", sender: "@mallory:x", body: "ship it now", is_edit: true, relates_to_event_id: "$1", timestamp: 3000 });
+
+    expect(_applyEdits([original, forged])[0]).toMatchObject({ body: "ship it on Friday" });
+    expect(_applyEdits([original, forged])[0].was_edited).toBeUndefined();
+    // …and a newer forged one does not hide the author's own.
+    expect(_applyEdits([original, own, forged])[0].body).toBe("ship it on Monday");
+  });
+
   it("ignores an edit whose target is not present", () => {
     const edit = makeEvent({ event_id: "$2", is_edit: true, relates_to_event_id: "$missing", timestamp: 2000 });
     expect(_applyEdits([edit])).toEqual([]);

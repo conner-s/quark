@@ -1213,7 +1213,7 @@ export function setupKeyboard(components: AppComponents): void {
 
   // Revision history — wire (edited) marker clicks
   timeline.onShowRevisionHistory((eventId, originalBody) => {
-    revisionHistoryDialog.show(eventId, originalBody);
+    revisionHistoryDialog.show(eventId, originalBody, findLoadedEvent(eventId)?.sender);
   });
 
   // ── Context menus ────────────────────────────────────────────────────────

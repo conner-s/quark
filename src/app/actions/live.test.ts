@@ -48,7 +48,7 @@ function makeTimeline() {
   };
 }
 
-const threadView = { appendReply, updateMessageMedia: vi.fn() };
+const threadView = { appendReply, updateMessageMedia: vi.fn(), hasMessage: () => false };
 
 function image(over: Partial<TimelineEvent> = {}): TimelineEvent {
   return {
@@ -184,6 +184,26 @@ describe("the sync echo of a message this device sent (#143)", () => {
 
     deliver(text({ event_id: "$edit:x", is_edit: true, relates_to_event_id: "$orig:x" }));
 
+    expect(getComponents().timeline.updateMessageBody).not.toHaveBeenCalled();
+  });
+});
+
+// An `m.replace` may point at anyone's message; only its author's counts.
+describe("a live edit", () => {
+  const original = image({ event_id: "$orig:x", sender: "@alice:x", msg_type: "m.text", body: "Friday", media_url: null });
+  const edit = (sender: string) =>
+    image({ event_id: `$edit-${sender}`, sender, msg_type: "m.text", body: "now", media_url: null, is_edit: true, relates_to_event_id: "$orig:x" });
+  const deliver = (e: TimelineEvent) => renderLiveEvent(e, getComponents().timeline, getComponents().threadView);
+
+  beforeEach(() => AppState.set("currentTimeline", [original]));
+
+  it("by the message's author is drawn", () => {
+    deliver(edit("@alice:x"));
+    expect(getComponents().timeline.updateMessageBody).toHaveBeenCalledWith("$orig:x", "now", undefined);
+  });
+
+  it("by anyone else is not", () => {
+    deliver(edit("@mallory:x"));
     expect(getComponents().timeline.updateMessageBody).not.toHaveBeenCalled();
   });
 });

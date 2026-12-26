@@ -518,7 +518,7 @@ describe("the header reads as the root's row in the room does", () => {
   const header = () => threadView.getElement().querySelector<HTMLElement>(".thread-view__root .thread-view__message")!;
   const headerBody = () => header().querySelector(".thread-view__message-body")!.textContent;
   const edit = (id: string, body: string, at: number) =>
-    ev(id, { is_edit: true, relates_to_event_id: "$root", body, timestamp: ROOT_EV.timestamp + at });
+    ev(id, { sender: ROOT_EV.sender, is_edit: true, relates_to_event_id: "$root", body, timestamp: ROOT_EV.timestamp + at });
 
   beforeEach(() => {
     AppState.set("currentTimeline", [

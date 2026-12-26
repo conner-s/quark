@@ -77,6 +77,15 @@ export function findLoadedEvent(eventId: string): TimelineEvent | undefined {
 }
 
 /**
+ * Whether `edit` comes from the author of the message it edits; only then does
+ * it count (see `latestEdits` in context.ts). False when that message isn't
+ * loaded: there is nothing on screen to change then.
+ */
+export function isAuthorsEdit(edit: TimelineEvent): boolean {
+  return !!edit.relates_to_event_id && findLoadedEvent(edit.relates_to_event_id)?.sender === edit.sender;
+}
+
+/**
  * Whether `eventId` belongs to the open thread: its root, or one of its
  * replies (loaded with it, arrived live, or just sent from here). False when no
  * thread is open.

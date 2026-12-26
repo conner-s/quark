@@ -23,7 +23,7 @@ import {
 } from "./context.js";
 import { appendRoomTimelineCache, bumpRoomActivity } from "./rooms.js";
 import { homeViewHandleMessage } from "./home.js";
-import { applyEditToOpenThread, openThreadEvents } from "./threads.js";
+import { applyEditToOpenThread, isAuthorsEdit, openThreadEvents } from "./threads.js";
 
 /**
  * Record a live event everywhere that tracks a room's recent history, whether
@@ -132,6 +132,7 @@ export function renderLiveEvent(event: TimelineEvent, timeline: Timeline, thread
   }
 
   if (event.is_edit && event.relates_to_event_id) {
+    if (!isAuthorsEdit(event)) return true;
     // Edit: update the original message body in place
     timeline.updateMessageBody(
       event.relates_to_event_id,
