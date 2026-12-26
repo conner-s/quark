@@ -760,6 +760,34 @@ export async function resolveUserStatus(userId: string): Promise<string | null> 
 
 // ── Shared media/avatar/emoji download helpers ─────────────────────────────────
 
+/** Message image downloads in flight, so concurrent requests fetch each once. */
+const _messageMediaInFlight = new Map<string, Promise<string>>();
+
+/**
+ * A message image at full size as a blob: URL: from the cache, or downloaded
+ * once however many messages show it (the same sticker sent twice in a row).
+ * A second download would replace the first in the cache and revoke the URL
+ * the first message is drawing.
+ */
+export function loadMessageMedia(mxc: string, encryptionInfo?: string | null): Promise<string> {
+  const cached = _messageMediaCache.get(mxc);
+  if (cached) return Promise.resolve(cached);
+  let pending = _messageMediaInFlight.get(mxc);
+  if (!pending) {
+    pending = downloadMedia(mxc, encryptionInfo)
+      .then((dl) => {
+        const url = _mediaToBlobUrl(dl.mime_type, dl.data_base64);
+        // Decoded byte size ≈ 3/4 of the base64 length (ignoring padding).
+        const size = Math.floor((dl.data_base64.length * 3) / 4);
+        _messageMediaCache.set(mxc, url, size);
+        return url;
+      })
+      .finally(() => _messageMediaInFlight.delete(mxc));
+    _messageMediaInFlight.set(mxc, pending);
+  }
+  return pending;
+}
+
 /** Only images and stickers render eagerly. Playback and file saving need
  * the original mxc:// URL and download on demand, including audio in m.file. */
 export function _downloadMessageImages(events: TimelineEvent[], timeline: { updateMessageMedia(id: string, dataUrl: string): void }): void {
@@ -775,11 +803,7 @@ export function _downloadMessageImages(events: TimelineEvent[], timeline: { upda
       timeline.updateMessageMedia(eventId, cached);
       continue;
     }
-    downloadMedia(mxc, e.media_encryption_info).then((dl) => {
-      const url = _mediaToBlobUrl(dl.mime_type, dl.data_base64);
-      // Decoded byte size ≈ 3/4 of the base64 length (ignoring padding).
-      const size = Math.floor((dl.data_base64.length * 3) / 4);
-      _messageMediaCache.set(mxc, url, size);
+    loadMessageMedia(mxc, e.media_encryption_info).then((url) => {
       timeline.updateMessageMedia(eventId, url);
     }).catch((err) => {
       console.error(`[media] failed to download ${mxc}:`, err);

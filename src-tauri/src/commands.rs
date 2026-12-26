@@ -1877,6 +1877,7 @@ pub async fn send_sticker(
     body: Option<String>,
     pack_id: String,
     pack_name: Option<String>,
+    info: Option<serde_json::Value>,
     reply_to_event_id: Option<String>,
     thread_root_event_id: Option<String>,
 ) -> Result<String, String> {
@@ -1887,6 +1888,7 @@ pub async fn send_sticker(
         body,
         pack_id,
         pack_name,
+        info,
     };
     crate::matrix::stickers::send_sticker(
         &client,

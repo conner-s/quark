@@ -24,6 +24,8 @@ import {
   _memberAvatarMxc,
   _avatarDataUrl,
   _emojiImageCache,
+  _messageMediaCache,
+  loadMessageMedia,
 } from "./context.js";
 import { consumeReply, promoteReplyTarget } from "./messages.js";
 import { currentAttachmentTarget } from "./media.js";
@@ -74,21 +76,25 @@ export async function sendPickedSticker(sticker: StickerEntry): Promise<void> {
     type: "sticker",
     mediaUrl: sticker.url,
     mediaAlt: sticker.name,
+    mediaWidth: sticker.info?.w,
+    mediaHeight: sticker.info?.h,
+    mediaMimeType: sticker.info?.mimetype,
   };
   if (!threadRootEventId) timeline.appendMessage(optimisticMsg);
-  // Resolve the sticker image if it's an mxc:// URL
+  // The row's ID now: the image can land before or after the send is confirmed.
+  let rowId = optimisticId;
+  // Draw the full image, as a received sticker does: this row stays (its sync
+  // echo is suppressed), and the picker's thumbnail is small and doesn't move.
   if (!threadRootEventId && sticker.url.startsWith("mxc://")) {
-    const cached = _emojiImageCache.get(sticker.url);
-    if (cached) {
-      timeline.updateMessageMedia(optimisticId, cached);
-    } else {
-      getThumbnail(sticker.url, 256, 256)
-        .then((dl) => {
-          const dataUrl = `data:${dl.mime_type};base64,${dl.data_base64}`;
-          _emojiImageCache.set(sticker.url, dataUrl);
-          timeline.updateMessageMedia(optimisticId, dataUrl);
-        })
-        .catch(() => { /* non-critical */ });
+    // The thumbnail can stand in only where the row knows its real size;
+    // elsewhere the row would keep the thumbnail's.
+    const thumbnail = sticker.info?.w && sticker.info.h ? _emojiImageCache.get(sticker.url) : undefined;
+    const ready = _messageMediaCache.get(sticker.url);
+    if (ready ?? thumbnail) timeline.updateMessageMedia(rowId, (ready ?? thumbnail)!);
+    if (!ready) {
+      loadMessageMedia(sticker.url)
+        .then((url) => timeline.updateMessageMedia(rowId, url))
+        .catch((err) => console.error(`[media] failed to download ${sticker.url}:`, err));
     }
   }
 
@@ -100,6 +106,7 @@ export async function sendPickedSticker(sticker: StickerEntry): Promise<void> {
       sticker.name,
       packId,
       sticker.packName ?? null,
+      sticker.info ?? null,
       { replyToEventId, threadRootEventId },
     );
     if (replyToEventId) consumeReply(replyToEventId);
@@ -107,6 +114,7 @@ export async function sendPickedSticker(sticker: StickerEntry): Promise<void> {
     // there was one to promote.
     if (!threadRootEventId) {
       timeline.confirmMessage(optimisticId, eventId);
+      rowId = eventId;
       promoteReplyTarget(optimisticId, eventId);
       _ownSentEventIds.add(eventId);
     }
@@ -130,6 +138,7 @@ export async function loadStickersIntoPicker(): Promise<void> {
           url: e.url,
           thumbnailUrl: e.url.startsWith("mxc://") ? undefined : e.url,
           packName: pack.display_name ?? pack.pack_id,
+          info: e.info ?? undefined,
         });
       }
     }

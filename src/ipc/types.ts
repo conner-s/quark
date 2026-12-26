@@ -256,6 +256,14 @@ export interface ReactionGroup {
 
 // ─── Emoji ────────────────────────────────────────────────────────────────────
 
+/** An image's `info` as its pack stores it. Other clients may leave any of it out. */
+export interface PackImageInfo {
+  w?: number;
+  h?: number;
+  mimetype?: string;
+  size?: number;
+}
+
 /** A single emoji entry — matches matrix::emoji::EmojiEntry */
 export interface EmojiEntry {
   shortcode: string;
@@ -263,6 +271,7 @@ export interface EmojiEntry {
   body: string | null;
   /** Usage tags: ["emoticon"], ["sticker"], or both */
   usage: string[];
+  info?: PackImageInfo | null;
 }
 
 /** An emoji/sticker pack — matches matrix::emoji::EmojiPack */

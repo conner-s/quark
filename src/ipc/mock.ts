@@ -1,7 +1,7 @@
 // Mock IPC layer for browser-only dev mode (no Tauri backend)
 // Provides fake data so the UI renders and can be interacted with
 
-import type { RoomInfo, TimelineEvent, GifResult, RoomMember, SentMessage, InviteInfo, SpaceChild } from "./types.js";
+import type { RoomInfo, TimelineEvent, GifResult, RoomMember, SentMessage, InviteInfo, SpaceChild, PackImageInfo } from "./types.js";
 import type { CustomThemeEntry } from "./config.js";
 import { mockPacksInvoke, NOT_HANDLED } from "./mock_packs.js";
 
@@ -786,7 +786,9 @@ export async function mockInvoke(cmd: string, args?: Record<string, unknown>): P
         ...mockEvent("@you:matrix.org", (args?.body as string) ?? "sticker", 0),
         msg_type: "m.sticker",
         media_url: (args?.url as string) ?? "",
-        media_mimetype: "image/png",
+        media_mimetype: (args?.info as PackImageInfo | null)?.mimetype ?? "image/png",
+        media_width: (args?.info as PackImageInfo | null)?.w,
+        media_height: (args?.info as PackImageInfo | null)?.h,
         ...mockRelation(args),
       } as TimelineEvent);
       return "$mock-sticker-event-id";

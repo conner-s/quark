@@ -1862,7 +1862,12 @@ pack still never resolves outside the rooms it applies to.
 
 **Sending stickers:**
 - The emoji picker's Stickers tab (compose box only; keyboard-navigable grid) sourced from packs with `usage: ["sticker"]`
-- Sent as `m.sticker` event with `url` (mxc://), `body`, and `info` (mimetype, dimensions, thumbnail)
+- Sent as `m.sticker` event with `url` (mxc://), `body`, and `info` (mimetype,
+  dimensions, thumbnail) copied from the pack's entry; a pack that stores none
+  sends none
+- Your own sticker is drawn from the full image, like a received one. The
+  picker's thumbnail (small, not animated) only stands in while that downloads,
+  and only when `info` gives the real size
 - Rendered in timeline at larger size than emoji, standalone (not inline with text)
 
 **Custom emoji in reactions:**

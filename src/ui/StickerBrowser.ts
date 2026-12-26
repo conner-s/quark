@@ -2,6 +2,7 @@
 // grid of the room's sticker packs, one header per pack. Its keys route
 // through picker_panel, as the emoji tab's do.
 
+import type { PackImageInfo } from "../ipc/types.js";
 import { SelectionList } from "./PickerBase.js";
 import { routePanelKey, type PanelKeys, type PickerPanel } from "./picker_panel.js";
 
@@ -15,6 +16,8 @@ export interface StickerEntry {
   thumbnailUrl?: string;
   /** Pack this sticker belongs to */
   packName?: string;
+  /** The image's size and type, sent along with it */
+  info?: PackImageInfo;
 }
 
 export interface StickerBrowserCallbacks {

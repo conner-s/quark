@@ -16,6 +16,10 @@ pub struct EmojiEntry {
     pub body: Option<String>,
     /// Usage: ["emoticon"], ["sticker"], or ["emoticon", "sticker"]
     pub usage: Vec<String>,
+    /// The image's `info` (`w`, `h`, `mimetype`, `size`, …) as the pack stores
+    /// it, for the `m.sticker` event sent from it.
+    #[serde(default)]
+    pub info: Option<Value>,
 }
 
 /// An emoji pack (from im.ponies.room_emotes or im.ponies.user_emotes).
@@ -102,6 +106,7 @@ fn parse_ponies_pack(
             url,
             body,
             usage,
+            info: img_data.get("info").filter(|v| v.is_object()).cloned(),
         });
     }
 
@@ -312,6 +317,7 @@ mod tests {
             url: url.to_string(),
             body: None,
             usage: usage.iter().map(|s| s.to_string()).collect(),
+            info: None,
         }
     }
 
@@ -351,6 +357,22 @@ mod tests {
         assert_eq!(pack.display_name.as_deref(), Some("Blobs"));
     }
 
+    #[test]
+    fn test_parse_keeps_image_info() {
+        let content = serde_json::json!({
+            "images": {
+                "sized": { "url": "mxc://x/a", "info": { "w": 320, "h": 200, "mimetype": "image/png" } },
+                "bare": { "url": "mxc://x/b" },
+                "bad": { "url": "mxc://x/c", "info": "320x200" },
+            }
+        });
+        let pack = parse_ponies_pack("p", "user", None, &content).expect("pack");
+        let info = |code: &str| pack.emojis.iter().find(|e| e.shortcode == code).expect(code).info.clone();
+        assert_eq!(info("sized"), Some(serde_json::json!({ "w": 320, "h": 200, "mimetype": "image/png" })));
+        assert_eq!(info("bare"), None);
+        assert_eq!(info("bad"), None);
+    }
+
     // --- Serialization roundtrip ---
 
     #[test]
@@ -360,6 +382,7 @@ mod tests {
             url: "mxc://example.com/wave".to_string(),
             body: Some("Waving hand".to_string()),
             usage: vec!["emoticon".to_string()],
+            info: None,
         };
         let json = serde_json::to_string(&entry).expect("serialize");
         let back: EmojiEntry = serde_json::from_str(&json).expect("deserialize");

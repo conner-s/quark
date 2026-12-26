@@ -2,7 +2,7 @@
 
 import { invoke } from "./invoke.js";
 import { inSendOrder } from "./send_order.js";
-import type { EmojiPack, EmojiEntry } from "./types.js";
+import type { EmojiPack, EmojiEntry, PackImageInfo } from "./types.js";
 import type { MessageTarget } from "./types.js";
 
 export type { EmojiPack, EmojiEntry };
@@ -50,6 +50,7 @@ export async function sendSticker(
   body: string | null,
   packId: string,
   packName: string | null,
+  info: PackImageInfo | null,
   target: MessageTarget = {},
 ): Promise<string> {
   return inSendOrder(roomId, () => invoke<string>("send_sticker", {
@@ -59,6 +60,7 @@ export async function sendSticker(
     body,
     packId,
     packName,
+    info,
     replyToEventId: target.replyToEventId ?? null,
     threadRootEventId: target.threadRootEventId ?? null,
   }));
