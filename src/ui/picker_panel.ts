@@ -29,10 +29,11 @@ export interface PickerPanel {
 
 /** The parts of a panel that {@link routePanelKey} drives. */
 export interface PanelKeys {
-  searchEl: HTMLInputElement;
+  /** Null for a panel without a search field. */
+  searchEl: HTMLInputElement | null;
   list: SelectionList;
-  /** The visible grid's cells, index-aligned with what `pick` picks. */
-  cells(): readonly HTMLElement[];
+  /** The index `pick` takes for a cell of the visible grid; -1 for anything else. */
+  indexOf(el: HTMLElement): number;
   pick(index: number): void;
   close(): void;
   focusSearch(): void;
@@ -87,7 +88,7 @@ export function routePanelKey(e: KeyboardEvent, p: PanelKeys): boolean {
   // activation it was cancelled whenever a `<leader>` mapping (the leader is
   // Space by default) made it the start of a key sequence.
   if (e.key === " ") {
-    const index = p.cells().indexOf(e.target as HTMLElement);
+    const index = p.indexOf(e.target as HTMLElement);
     if (index >= 0) {
       e.preventDefault();
       p.pick(index);

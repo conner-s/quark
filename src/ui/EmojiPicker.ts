@@ -1,7 +1,7 @@
-// The emoji picker overlay — the only one. The compose box and reactions both
-// open this, each with an EmojiPickerContext saying what differs between them:
-// what a pick does, whether the sticker and GIF tabs are offered, whether free
-// text is accepted, and where the panel sits. Everything about browsing emoji
+// The emoji picker overlay — the only one. The compose box, reactions and
+// choosing a sticker pack's icon all open this, each with an EmojiPickerContext
+// saying what differs between them: what a pick does, which tabs are offered,
+// whether free text is accepted, and where the panel sits. Everything about browsing emoji
 // lives in the one EmojiBrowser it embeds.
 //
 // The picker is a host for tabs. Each tab is a PickerPanel (picker_panel.ts)
@@ -10,28 +10,39 @@
 
 import { PickerBase } from "./PickerBase.js";
 import { EmojiBrowser } from "./EmojiBrowser.js";
-import { StickerBrowser, type StickerEntry } from "./StickerBrowser.js";
+import { PackIconPanel } from "./PackIconPanel.js";
+import { StickerBrowser, type StickerEntry, type StickerPack } from "./StickerBrowser.js";
 import type { PickerPanel } from "./picker_panel.js";
 import type { CustomEmojiPack, PickerEmoji } from "./emoji_catalog.js";
+import type { PackIcons } from "../app/pack_icons.js";
 import { isMobile, viewportPan } from "../app/mobile.js";
 
-export type { StickerEntry } from "./StickerBrowser.js";
+export type { StickerEntry, StickerPack } from "./StickerBrowser.js";
 
-export type PickerTab = "emoji" | "sticker" | "gif";
+export type PickerTab = "emoji" | "sticker" | "symbol" | "gif";
 
 /** The tabs that are panels; GIF hands over to its own overlay. */
 type PanelTab = Exclude<PickerTab, "gif">;
 
-/** The sticker and GIF tabs — the compose box's, not a reaction's. */
+/** The sticker and GIF tabs — not a reaction's. */
 export interface EmojiPickerMedia {
   /** Tab to open on. Default "emoji". */
   initialTab?: "emoji" | "sticker";
-  /** The sticker tab was shown; load the room's stickers into it. */
-  onStickerTab(): void;
+  /** With the sticker tab: the pack to open it at. */
+  initialPack?: string;
   /** A sticker was picked. */
   onSticker(sticker: StickerEntry): void;
-  /** The GIF tab was chosen; the GIF search is its own overlay. */
-  onGif(): void;
+  /** The GIF tab was chosen; the GIF search is its own overlay. Absent: no GIF tab. */
+  onGif?(): void;
+  /** The user asked to change a pack's icon. Absent: the sidebar doesn't offer it. */
+  onPackIcon?(pack: StickerPack): void;
+}
+
+/** The symbols tab: only for choosing a sticker pack's icon. */
+export interface EmojiPickerSymbols {
+  onSymbol(name: string): void;
+  /** Go back to the pack's own picture. */
+  onReset(): void;
 }
 
 /**
@@ -52,6 +63,8 @@ export interface EmojiPickerContext {
   text?: { label: string; onText(text: string): void };
   /** The sticker and GIF tabs, when offered. */
   media?: EmojiPickerMedia;
+  /** The symbols tab, when offered. */
+  symbols?: EmojiPickerSymbols;
   /**
    * Desktop placement: beside this element (the message being reacted to).
    * Without one the panel docks above the compose bar. On mobile it is always
@@ -72,6 +85,7 @@ export class EmojiPicker extends PickerBase {
   private _tabBarEl: HTMLElement;
   private _browser: EmojiBrowser;
   private _stickers: StickerBrowser;
+  private _symbols: PackIconPanel;
   private _panels: Record<PanelTab, PickerPanel>;
 
   constructor() {
@@ -90,6 +104,7 @@ export class EmojiPicker extends PickerBase {
     const tabs: Array<{ id: PickerTab; label: string }> = [
       { id: "emoji", label: "Emoji" },
       { id: "sticker", label: "Stickers" },
+      { id: "symbol", label: "Symbols" },
       { id: "gif", label: "GIF" },
     ];
     for (const tab of tabs) {
@@ -111,16 +126,26 @@ export class EmojiPicker extends PickerBase {
       onClose: () => this.hide(),
     });
 
-    // ── Sticker tab (compose only) ───────────────────────────────────────
+    // ── Sticker tab ──────────────────────────────────────────────────────
     this._stickers = new StickerBrowser({
       onPick: (sticker) => this._finish((ctx) => ctx.media?.onSticker(sticker)),
+      onPackIcon: (pack) => this._finish((ctx) => ctx.media?.onPackIcon?.(pack)),
       onClose: () => this.hide(),
       focusFallback: () => this._el.focus(),
     });
 
-    this._panels = { emoji: this._browser, sticker: this._stickers };
-    for (const panel of Object.values(this._panels)) this._el.appendChild(panel.getElement());
-    this._stickers.getElement().style.display = "none";
+    // ── Symbols tab (a pack's icon only) ─────────────────────────────────
+    this._symbols = new PackIconPanel({
+      onSymbol: (name) => this._finish((ctx) => ctx.symbols?.onSymbol(name)),
+      onReset: () => this._finish((ctx) => ctx.symbols?.onReset()),
+      onClose: () => this.hide(),
+    });
+
+    this._panels = { emoji: this._browser, sticker: this._stickers, symbol: this._symbols };
+    for (const [id, panel] of Object.entries(this._panels)) {
+      this._el.appendChild(panel.getElement());
+      if (id !== "emoji") panel.getElement().style.display = "none";
+    }
 
     this._el.addEventListener("keydown", (e) => this._handleKeydown(e));
     this.registerOutsideClose();
@@ -132,7 +157,12 @@ export class EmojiPicker extends PickerBase {
   open(context: EmojiPickerContext): void {
     this._context = context;
     this._el.setAttribute("aria-label", context.label);
-    this._tabBarEl.style.display = context.media ? "" : "none";
+    const tabs = this._tabs();
+    this._tabBarEl.style.display = tabs.length > 1 ? "" : "none";
+    for (const btn of this._tabBarEl.querySelectorAll<HTMLElement>(".emoji-picker__tab")) {
+      btn.style.display = tabs.includes(btn.dataset.tab as PickerTab) ? "" : "none";
+    }
+    this._stickers.setIconsEditable(context.media?.onPackIcon !== undefined);
     this._browser.setTextAction(context.text?.label ?? null);
 
     this.reveal();
@@ -140,6 +170,7 @@ export class EmojiPicker extends PickerBase {
     for (const panel of Object.values(this._panels)) panel.reset();
     this._place(context.anchor ?? null);
     this._showTab(context.media?.initialTab ?? "emoji");
+    if (context.media?.initialPack) this._stickers.jumpToPack(context.media.initialPack);
   }
 
   hide(): void {
@@ -164,12 +195,19 @@ export class EmojiPicker extends PickerBase {
     return this._browser;
   }
 
-  setStickers(stickers: StickerEntry[]): void {
-    this._stickers.setStickers(stickers);
+  /** The sticker packs usable in the current room. */
+  setStickerPacks(packs: readonly StickerPack[]): void {
+    this._stickers.setPacks(packs);
   }
 
-  updateStickerThumbnail(id: string, thumbnailUrl: string): void {
-    this._stickers.updateThumbnail(id, thumbnailUrl);
+  /** What the sticker tab says while it has nothing to list. */
+  setStickerStatus(text: string): void {
+    this._stickers.setStatus(text);
+  }
+
+  /** The icons the user gave sticker packs. */
+  setPackIcons(icons: PackIcons): void {
+    this._stickers.setIcons(icons);
   }
 
   // ── Private ────────────────────────────────────────────────────────────────
@@ -213,13 +251,21 @@ export class EmojiPicker extends PickerBase {
     style.bottom = "auto";
   }
 
+  /** The tabs this opening offers, in order. */
+  private _tabs(): PickerTab[] {
+    const { media, symbols } = this._context ?? {};
+    const tabs: PickerTab[] = ["emoji"];
+    if (media) tabs.push("sticker");
+    if (symbols) tabs.push("symbol");
+    if (media?.onGif) tabs.push("gif");
+    return tabs;
+  }
+
   private _showTab(tab: PickerTab): void {
-    const media = this._context?.media;
-    if (tab !== "emoji" && !media) tab = "emoji";
+    if (!this._tabs().includes(tab)) tab = "emoji";
     if (tab === "gif") {
       // The GIF search is a separate overlay — hand over to it.
-      this.hide();
-      media?.onGif();
+      this._finish((ctx) => ctx.media?.onGif?.());
       return;
     }
 
@@ -232,7 +278,8 @@ export class EmojiPicker extends PickerBase {
     for (const [id, panel] of Object.entries(this._panels)) {
       panel.getElement().style.display = id === tab ? "" : "none";
     }
-    if (tab === "sticker") media?.onStickerTab();
+    // Room for the sidebar.
+    this._el.classList.toggle("emoji-picker--wide", tab === "sticker");
 
     // The emoji tab opens on its search field in every context, so typing
     // finds an emoji at once — but not on mobile, where focusing a text field
@@ -243,8 +290,8 @@ export class EmojiPicker extends PickerBase {
   }
 
   private _nextTab(): void {
-    const order: PickerTab[] = ["emoji", "sticker", "gif"];
-    this._showTab(order[(order.indexOf(this._currentTab) + 1) % order.length]);
+    const tabs = this._tabs();
+    this._showTab(tabs[(tabs.indexOf(this._currentTab) + 1) % tabs.length]);
   }
 
   private _handleKeydown(e: KeyboardEvent): void {
@@ -257,7 +304,7 @@ export class EmojiPicker extends PickerBase {
     // A panel leaves a plain Tab from its grid to us.
     if (e.key === "Tab") {
       e.preventDefault();
-      if (this._context?.media) this._nextTab();
+      if (this._tabs().length > 1) this._nextTab();
       else panel.focusSearch();
     }
   }

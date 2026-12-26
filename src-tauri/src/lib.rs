@@ -289,8 +289,9 @@ pub fn run() {
             commands::create_room_pack,
             commands::delete_room_pack,
             commands::set_pack_favorite,
+            commands::get_pack_icons,
+            commands::set_pack_icon,
             // Stickers
-            commands::get_sticker_packs,
             commands::send_sticker,
             // URL Preview
             commands::get_url_preview,

@@ -2870,14 +2870,10 @@ span.reaction__emoji {
 
 /* ── Sticker tab ─────────────────────────────────────────────────────────── */
 
-/* Section header shown above each pack's stickers in the grid */
-.sticker-picker__pack-header {
-  grid-column: 1 / -1;
-  color: var(--roomlist-muted);
-  font-size: calc(var(--font-size) - 2px);
-  letter-spacing: 0.06em;
-  padding: 6px 4px 2px;
-  text-transform: uppercase;
+/* The sticker tab: wider, for the sidebar of packs beside the grid. */
+.emoji-picker--wide:not(.emoji-picker--sheet) {
+  width: min(570px, calc(100vw - 32px));
+  height: min(520px, calc(100vh - 100px));
 }
 
 .sticker-picker__search {
@@ -2892,19 +2888,128 @@ span.reaction__emoji {
   flex-shrink: 0;
 }
 
-.sticker-picker__grid {
-  display: grid;
-  grid-template-columns: repeat(4, 76px);
-  grid-auto-rows: 76px;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px;
-  overflow-y: auto;
+.sticker-picker__body {
+  display: flex;
   flex: 1;
   min-height: 0;
 }
 
+.sticker-picker__packs {
+  /* offsetParent of its rows, which keeping the active one in view reads. */
+  position: relative;
+  width: 205px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  border-right: var(--border-width) solid var(--border-color);
+}
+
+.sticker-picker__pack {
+  display: flex;
+  align-items: center;
+  color: var(--roomlist-muted);
+  border-left: 2px solid transparent;
+}
+
+.sticker-picker__pack:hover { color: var(--fg); background-color: var(--surface-hover); }
+
+.sticker-picker__pack--active {
+  color: var(--accent-primary);
+  background-color: var(--surface-subtle);
+  border-left-color: var(--accent-primary);
+}
+
+/* Holds nothing the search found. */
+.sticker-picker__pack--unmatched { opacity: 0.4; }
+
+.sticker-picker__pack-open {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: inherit;
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: calc(var(--font-size) - 1px);
+  text-align: left;
+}
+
+.sticker-picker__pack-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.sticker-picker__pack-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sticker-picker__pack-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sticker-picker__pack-edit {
+  display: none;
+  align-items: center;
+  padding: 4px 6px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--roomlist-muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.sticker-picker__pack-edit:hover { color: var(--fg); }
+
+.sticker-picker__packs--editable .sticker-picker__pack:hover .sticker-picker__pack-edit,
+.sticker-picker__packs--editable .sticker-picker__pack--active .sticker-picker__pack-edit { display: flex; }
+
+/* The grid places its children itself (ui/virtual_grid.ts); the sizes here are
+   StickerBrowser's METRICS. */
+.sticker-picker__grid {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  /* Rows come and go around the viewport; the browser must not adjust for it. */
+  overflow-anchor: none;
+}
+
+/* Section header shown above each pack's stickers in the grid */
+.sticker-picker__pack-header {
+  box-sizing: border-box;
+  left: 0;
+  right: 0;
+  color: var(--roomlist-muted);
+  font-size: calc(var(--font-size) - 2px);
+  letter-spacing: 0.06em;
+  padding: 6px 10px 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sticker-picker__cell {
+  box-sizing: border-box;
   width: 76px;
   height: 76px;
   background: transparent;
@@ -2919,6 +3024,9 @@ span.reaction__emoji {
   overflow: hidden;
 }
 
+/* An image that has not arrived yet. */
+.sticker-picker__pending { background-color: var(--surface-subtle); }
+
 .sticker-picker__cell:hover,
 .sticker-picker__cell:focus { background-color: var(--surface-hover-active); }
 
@@ -2928,6 +3036,42 @@ span.reaction__emoji {
   object-fit: contain;
   border-radius: 2px;
 }
+
+/* On a phone the sidebar is icons, the active pack's pencil under its own. */
+.emoji-picker--sheet .sticker-picker__packs { width: 52px; }
+.emoji-picker--sheet .sticker-picker__pack { flex-direction: column; }
+.emoji-picker--sheet .sticker-picker__pack-name { display: none; }
+.emoji-picker--sheet .sticker-picker__pack-open { width: 100%; padding: 8px 0; justify-content: center; }
+.emoji-picker--sheet .sticker-picker__pack-icon { width: 28px; height: 28px; font-size: 22px; }
+.emoji-picker--sheet .sticker-picker__pack-edit { padding: 2px 0 8px; font-size: 16px; }
+.emoji-picker--sheet .sticker-picker__packs--editable .sticker-picker__pack:not(.sticker-picker__pack--active):hover .sticker-picker__pack-edit { display: none; }
+
+/* ── Symbols tab (choosing a sticker pack's icon) ────────────────────────── */
+
+.pack-icon-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 34px);
+  justify-content: center;
+  gap: 8px 10px;
+  padding: 10px;
+}
+
+.pack-icon-panel__grid .emoji-picker__cell { color: var(--fg); }
+
+.pack-icon-panel__reset {
+  align-self: center;
+  padding: 4px 8px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--roomlist-muted);
+  cursor: pointer;
+  font-family: var(--font-family);
+  font-size: calc(var(--font-size) - 1px);
+}
+
+.pack-icon-panel__reset:hover,
+.pack-icon-panel__reset:focus { color: var(--fg); background-color: var(--surface-hover-active); }
 
 /* ── Input bar ───────────────────────────────────────────────────────────── */
 

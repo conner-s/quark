@@ -332,7 +332,7 @@ const ACTION_LITERALS = [
   },
   {
     id: "picker-prev-section",
-    description: "Picker: jump to the previous emoji category",
+    description: "Picker: jump to the previous emoji category or sticker pack",
     bindings: [{ sequence: "[", context: "picker" }],
     palette: false,
     parityExempt:
@@ -340,11 +340,19 @@ const ACTION_LITERALS = [
   },
   {
     id: "picker-next-section",
-    description: "Picker: jump to the next emoji category",
+    description: "Picker: jump to the next emoji category or sticker pack",
     bindings: [{ sequence: "]", context: "picker" }],
     palette: false,
     parityExempt:
       "Picker navigation \u2014 the pointer equivalent is clicking a category button.",
+  },
+  {
+    id: "picker-section-icon",
+    description: "Picker: change the sticker pack's icon",
+    bindings: [{ sequence: "i", context: "picker" }],
+    palette: false,
+    parityExempt:
+      "Picker navigation — the pointer equivalent is the pencil beside the pack.",
   },
   {
     // The palette itself — excluded from its own listing, and from the `:`

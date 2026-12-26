@@ -1,4 +1,3 @@
-use crate::matrix::emoji::{get_emoji_packs, EmojiPack};
 use crate::matrix::relations::SendTarget;
 use matrix_sdk::{
     ruma::{
@@ -22,50 +21,6 @@ pub struct StickerInfo {
     /// The image's `info` from its pack; see `EmojiEntry::info`.
     #[serde(default)]
     pub info: Option<Value>,
-}
-
-/// Get all sticker packs (packs containing at least one sticker-usage emoji).
-pub async fn get_sticker_packs(
-    client: &Client,
-    room_id: Option<&str>,
-) -> Result<Vec<EmojiPack>, String> {
-    let all_packs = get_emoji_packs(client, room_id).await?;
-
-    // Filter packs to only those with sticker usage
-    let sticker_packs: Vec<EmojiPack> = all_packs
-        .into_iter()
-        .map(|mut pack| {
-            pack.emojis.retain(|e| e.usage.iter().any(|u| u == "sticker"));
-            pack
-        })
-        .filter(|pack| !pack.emojis.is_empty())
-        .collect();
-
-    Ok(sticker_packs)
-}
-
-/// Flatten sticker packs into a simple list of StickerInfo.
-pub async fn list_stickers(
-    client: &Client,
-    room_id: Option<&str>,
-) -> Result<Vec<StickerInfo>, String> {
-    let packs = get_sticker_packs(client, room_id).await?;
-    let mut stickers = Vec::new();
-
-    for pack in packs {
-        for emoji in pack.emojis {
-            stickers.push(StickerInfo {
-                shortcode: emoji.shortcode,
-                url: emoji.url,
-                body: emoji.body,
-                pack_id: pack.pack_id.clone(),
-                pack_name: pack.display_name.clone(),
-                info: emoji.info,
-            });
-        }
-    }
-
-    Ok(stickers)
 }
 
 /// The event's `info`, from the pack's. Another client wrote the pack, so an

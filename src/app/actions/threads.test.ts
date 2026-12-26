@@ -82,7 +82,7 @@ let threadView: ThreadView;
 let replyPreview: ReplyPreview;
 let input: Input;
 let mainLayout: HTMLElement;
-const emojiPicker = { open: vi.fn(), setCustomPacks: vi.fn(), setCustomImage: vi.fn() };
+const emojiPicker = { open: vi.fn(), setCustomPacks: vi.fn(), setStickerPacks: vi.fn(), setStickerStatus: vi.fn(), setCustomImage: vi.fn() };
 
 /** The pieces App and keyboard.ts wire together, wired the same way. */
 function mount(): void {

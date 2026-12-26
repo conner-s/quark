@@ -80,7 +80,6 @@ export { sendReaction, getReactions } from "./reactions.js";
 // ─── Emoji / Stickers ─────────────────────────────────────────────────────────
 export {
   getEmojiPacks,
-  getStickerPacks,
   getUserEmoji,
   getRoomEmoji,
   sendSticker,
@@ -91,6 +90,8 @@ export {
   getUserPack,
   getRoomPacks,
   getFavoritePacks,
+  getPackIcons,
+  setPackIcon,
   uploadPackMedia,
   addPackImages,
   renamePackImage,

@@ -1192,15 +1192,22 @@ pub async fn set_pack_favorite(
     crate::matrix::packs::set_pack_favorite(&client, &room_id, &state_key, favorite).await
 }
 
-// ─── Sticker Commands ─────────────────────────────────────────────────────────
-
+/// The icons the account gave sticker packs (`tel.quark.pack_icons`).
 #[tauri::command]
-pub async fn get_sticker_packs(
-    state: State<'_, MatrixState>,
-    room_id: Option<String>,
-) -> Result<Vec<EmojiPack>, String> {
+pub async fn get_pack_icons(state: State<'_, MatrixState>) -> Result<serde_json::Value, String> {
     let client = get_client(&state)?;
-    crate::matrix::stickers::get_sticker_packs(&client, room_id.as_deref()).await
+    crate::matrix::packs::get_pack_icons(&client).await
+}
+
+/// Set a sticker pack's icon, or remove it (null).
+#[tauri::command]
+pub async fn set_pack_icon(
+    state: State<'_, MatrixState>,
+    pack_id: String,
+    icon: Option<serde_json::Value>,
+) -> Result<(), String> {
+    let client = get_client(&state)?;
+    crate::matrix::packs::set_pack_icon(&client, &pack_id, icon).await
 }
 
 // ─── Media Commands ───────────────────────────────────────────────────────────

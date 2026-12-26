@@ -33,6 +33,10 @@ pub const ROOM_PACK_EVENT: &str = "im.ponies.room_emotes";
 pub const USER_PACK_EVENT: &str = "im.ponies.user_emotes";
 /// Account data listing the room packs the user has made usable everywhere.
 pub const FAVORITES_EVENT: &str = "im.ponies.emote_rooms";
+/// Account data holding the icon the user gave each sticker pack in the
+/// picker: `{ "icons": { "<pack id>": { … } } }`. The frontend owns what an icon
+/// is (`src/app/pack_icons.ts`).
+pub const ICONS_EVENT: &str = "tel.quark.pack_icons";
 
 // ─── Pure patching ───────────────────────────────────────────────────────────
 
@@ -315,6 +319,26 @@ pub fn new_pack(current: &Value, name: &str) -> Result<Value, String> {
         pack.insert("display_name".into(), Value::String(name.to_owned()));
     }
     Ok(serde_json::json!({ "pack": pack, "images": {} }))
+}
+
+/// Set `pack_id`'s icon in `tel.quark.pack_icons` content, or remove it
+/// (`None`). The other packs' stay as they are, whatever build wrote them.
+pub fn set_icon(content: &Value, pack_id: &str, icon: Option<&Value>) -> Value {
+    let mut content = as_object(content);
+    let icons = content.entry("icons").or_insert_with(|| Value::Object(Map::new()));
+    if !icons.is_object() {
+        *icons = Value::Object(Map::new());
+    }
+    let icons = icons.as_object_mut().expect("just made an object");
+    match icon {
+        Some(icon) => {
+            icons.insert(pack_id.to_owned(), icon.clone());
+        }
+        None => {
+            icons.remove(pack_id);
+        }
+    }
+    Value::Object(content)
 }
 
 // ─── Locations and the editable view ─────────────────────────────────────────
@@ -853,6 +877,26 @@ pub async fn set_pack_favorite(client: &Client, room_id: &str, state_key: &str, 
     Ok(())
 }
 
+/// The icons given to packs, from the server: another device may have set one,
+/// and sync can trail this device's own last change.
+pub async fn get_pack_icons(client: &Client) -> Result<Value, String> {
+    read_account_data(client, ICONS_EVENT).await
+}
+
+pub async fn set_pack_icon(client: &Client, pack_id: &str, icon: Option<Value>) -> Result<(), String> {
+    if icon.as_ref().is_some_and(|i| !i.is_object()) {
+        return Err("A pack icon must be a JSON object".into());
+    }
+    let lock = lock_for(ICONS_EVENT);
+    let _turn = lock.lock().await;
+    let current = read_account_data(client, ICONS_EVENT).await?;
+    let next = set_icon(&current, pack_id, icon.as_ref());
+    if next != current {
+        write_account_data(client, ICONS_EVENT, &next).await?;
+    }
+    Ok(())
+}
+
 /// Empty the pack, then drop it from favorites.
 ///
 /// Once the pack is emptied it is gone, and that is what the caller hears: a
@@ -1064,6 +1108,21 @@ mod tests {
         assert_eq!(out, json!({ "rooms": { "!r:x": { "": {} } } }));
     }
 
+    // ── pack icons ──────────────────────────────────────────────────────────
+
+    #[test]
+    fn set_icon_changes_one_pack_and_keeps_the_rest() {
+        let newer = json!({ "kind": "from-a-newer-build", "x": 1 });
+        let content = json!({ "icons": { "a": newer.clone(), "b": { "kind": "emoji", "glyph": "🦆" } }, "other": 1 });
+        let star = json!({ "kind": "symbol", "name": "star" });
+        assert_eq!(
+            set_icon(&content, "b", Some(&star)),
+            json!({ "icons": { "a": newer.clone(), "b": star.clone() }, "other": 1 })
+        );
+        assert_eq!(set_icon(&content, "b", None), json!({ "icons": { "a": newer }, "other": 1 }));
+        assert_eq!(set_icon(&json!({}), "a", Some(&star)), json!({ "icons": { "a": star } }));
+    }
+
     // ── locations ───────────────────────────────────────────────────────────
 
     #[test]
@@ -1227,6 +1286,33 @@ mod tests {
                 .respond_with(ResponseTemplate::new(404).set_body_raw(NOT_FOUND, "application/json"))
                 .mount(&hs.server)
                 .await;
+        }
+
+        #[tokio::test]
+        async fn a_pack_icon_is_added_to_what_the_server_has() {
+            let hs = TestHomeserver::new().await;
+            let is_icons = |req: &wiremock::Request| req.url.path().ends_with("/account_data/tel.quark.pack_icons");
+            Mock::given(method("GET"))
+                .and(is_icons)
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "icons": { "a": { "kind": "x" } } })))
+                .mount(&hs.server)
+                .await;
+            Mock::given(method("PUT"))
+                .and(is_icons)
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+                .mount(&hs.server)
+                .await;
+            let duck = json!({ "kind": "emoji", "glyph": "🦆" });
+            set_pack_icon(&hs.client, "b", Some(duck.clone())).await.expect("set");
+            assert!(set_pack_icon(&hs.client, "b", Some(json!("🦆"))).await.is_err());
+
+            let requests = hs.server.received_requests().await.expect("recorded");
+            let puts: Vec<Value> = requests
+                .iter()
+                .filter(|r| r.method.as_str() == "PUT" && is_icons(r))
+                .map(|r| r.body_json().expect("json"))
+                .collect();
+            assert_eq!(puts, vec![json!({ "icons": { "a": { "kind": "x" }, "b": duck } })]);
         }
 
         /// The JSON body of the one PUT to `room`'s pack at `key`.

@@ -17,15 +17,6 @@ export async function getEmojiPacks(roomId?: string): Promise<EmojiPack[]> {
 }
 
 /**
- * Get sticker packs visible to the user.
- * Pass roomId to also include that room's sticker packs.
- * Matches the Rust `get_sticker_packs` command.
- */
-export async function getStickerPacks(roomId?: string): Promise<EmojiPack[]> {
-  return invoke<EmojiPack[]>("get_sticker_packs", { roomId });
-}
-
-/**
  * Convenience: get only user-scoped emoji packs (no roomId).
  */
 export async function getUserEmoji(): Promise<EmojiPack[]> {

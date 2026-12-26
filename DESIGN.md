@@ -1282,7 +1282,8 @@ the other, as in other clients (`set_room_tag`).
 | Picker        | `Enter` / `o` | Select emoji/sticker/GIF      |
 | Picker        | `Space`       | Select the focused emoji/sticker (a literal, not a keymap action) |
 | Picker        | `/`           | Focus the search field        |
-| Picker        | `[` / `]`     | Previous / next emoji category|
+| Picker        | `[` / `]`     | Previous / next emoji category or sticker pack |
+| Picker        | `i`           | Stickers: change the pack's icon |
 | Picker        | `Tab`         | Search field → grid; from the grid, next tab (emoji ↔ sticker ↔ GIF) |
 | Picker        | `Shift-Enter` | Reactions: react with the typed text as-is |
 
@@ -1409,8 +1410,8 @@ set home_dm_limit=12          " chats shown on the Home canvas
 - `rmap` — room list-scoped mapping (normal mode, room list focused)
 - `pmap` — picker-scoped mapping (emoji/sticker/GIF picker). Beyond the
   `nav-*`, `jump-*`, `select` and `close` actions, pickers resolve
-  `picker-search` (`/`), `picker-prev-section` (`[`) and `picker-next-section`
-  (`]`)
+  `picker-search` (`/`), `picker-prev-section` (`[`), `picker-next-section`
+  (`]`) and `picker-section-icon` (`i`, the sticker pack's icon)
 - `cmap` — command mode mapping
 - `vmap` — visual mode mapping
 - `nunmap`, `iunmap`, etc. — remove a mapping
@@ -1977,18 +1978,19 @@ Discord-style integrated GIF search, accessible from insert mode or command bar.
 
 ### Emoji Picker
 
-One picker serves both places an emoji is chosen: the compose box (`Ctrl-e`,
-`:emoji`, the compose bar's emoji button, `:stickers` for its Stickers tab) and
-reactions (`e`, the hover bar's and long-press sheet's **React**). There is one
+One picker serves every place an emoji is chosen: the compose box (`Ctrl-e`,
+`:emoji`, the compose bar's emoji button, `:stickers` for its Stickers tab),
+reactions (`e`, the hover bar's and long-press sheet's **React**) and a sticker
+pack's icon (below). There is one
 `EmojiPicker` instance; each opener hands it an `EmojiPickerContext`, and that
 interface is the complete list of what the two may differ in:
 
-| | Compose box | Reaction |
-| --- | --- | --- |
-| A pick | inserted at the caret: the glyph, or `:shortcode: ` for a custom emoji (the outgoing formatter turns it into `<img data-mx-emoticon>`) | sent as an `m.annotation`: the glyph, or the custom emoji's `mxc://` URL |
-| Tabs | Emoji, Stickers, GIF | Emoji only |
-| Free text | — | `Enter` on a query nothing matches, or `Shift-Enter` on any query, reacts with the text as typed (a reaction key may be any string) |
-| Desktop placement | docked above the compose bar | beside the message, flipped above it when there is no room below |
+| | Compose box | Reaction | Pack icon |
+| --- | --- | --- | --- |
+| A pick | inserted at the caret: the glyph, or `:shortcode: ` for a custom emoji (the outgoing formatter turns it into `<img data-mx-emoticon>`) | sent as an `m.annotation`: the glyph, or the custom emoji's `mxc://` URL | sets the icon |
+| Tabs | Emoji, Stickers, GIF | Emoji only | Emoji, Stickers, Symbols |
+| Free text | — | `Enter` on a query nothing matches, or `Shift-Enter` on any query, reacts with the text as typed (a reaction key may be any string) | — |
+| Desktop placement | docked above the compose bar | beside the message, flipped above it when there is no room below | docked above the compose bar |
 
 Everything else is shared and lives in one place each: the emoji model in
 `emoji_catalog.ts`, the panel (search field, category bar, grid) in
@@ -2004,6 +2006,29 @@ The picker itself is a host for tabs: the Emoji and Stickers tabs are each a
 through `routePanelKey`. The host shows a panel, focuses what it opens on, and
 owns the plain `Tab` that moves between them. The two tabs once kept their own
 copies of the key handler, and fixes to one did not reach the other.
+
+**Stickers.** The tab is a search field over a sidebar of the packs, by name,
+and a grid of their stickers. A pack in the sidebar goes to its first sticker,
+the sidebar follows the scroll, and a search dims the packs it leaves out. The
+same load of the room's packs feeds both tabs.
+
+It is built for tens of thousands of stickers. The grid (`virtual_grid.ts`)
+keeps only the rows near the screen in the document and places them by
+arithmetic; thumbnails (`app/sticker_thumbs.ts`) are asked for as they come on
+screen, six at a time, what was scrolled past before its turn is dropped, and
+48 MB of them are kept. Every sticker used to get a button, and a thumbnail
+request the moment the tab opened. `SelectionList` takes such a list through
+`virtual` in place of `getItems`.
+
+A pack's icon is, in order: the one the user chose, the pack's own
+(`avatar_url`), its first sticker. The pencil beside a pack, a right-click on
+it, or `picker-section-icon` (`i`) in its stickers opens the picker again to
+choose an emoji, a custom emoji, a sticker or a symbol (`pack_symbols.ts`), or
+to go back to the pack's own picture. The choice is the user's alone, so it
+works for packs they can't edit, and is kept in the `tel.quark.pack_icons`
+account data: `{ "icons": { "<pack id>": { "kind": "emoji", "glyph" } |
+{ "kind": "image", "url" } | { "kind": "symbol", "name" } } }`. The backend
+changes one pack's entry at a time, so entries a newer build wrote survive.
 
 **Why it is built this way.** The compose and reaction pickers were two
 components that had been "unified" more than once by copying logic across, and
@@ -3043,7 +3068,9 @@ quark/
 │   │   ├── Input.ts          # Compose bar with mode indicator
 │   │   ├── EmojiPicker.ts    # The emoji picker overlay (compose + reactions; sticker/GIF tabs)
 │   │   ├── EmojiBrowser.ts   # Its emoji tab: search, category bar, grid
-│   │   ├── StickerBrowser.ts # Its sticker tab: search, grid of the room's packs
+│   │   ├── StickerBrowser.ts # Its sticker tab: search, sidebar of the packs, grid
+│   │   ├── virtual_grid.ts   # A grid that draws only what is near the screen
+│   │   ├── PackIconPanel.ts  # Its symbols tab, for a sticker pack's icon
 │   │   ├── picker_panel.ts   # The tab interface and the one key router both tabs use
 │   │   ├── emoji_catalog.ts  # Emoji model: sections, dedupe, search, pick output
 │   │   ├── grid_nav.ts       # Up/down in a grid of sections

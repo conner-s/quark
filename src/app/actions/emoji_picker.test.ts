@@ -8,11 +8,15 @@ import type { EmojiPack } from "../../ipc/types.js";
 
 const getEmojiPacks = vi.fn<(roomId?: string) => Promise<EmojiPack[]>>();
 const ipcSendReaction = vi.fn(async () => "$reaction");
+const getPackIcons = vi.fn<() => Promise<unknown>>();
+const setPackIcon = vi.fn<(...a: unknown[]) => Promise<void>>();
 vi.mock("../../ipc/index.js", async (importActual) => ({
   ...(await importActual<typeof import("../../ipc/index.js")>()),
   getEmojiPacks: (roomId?: string) => getEmojiPacks(roomId),
   getThumbnail: vi.fn(async () => ({ data_base64: "VEhVTUI=", mime_type: "image/png", filename: null })),
   sendReaction: (...a: unknown[]) => ipcSendReaction(...(a as [])),
+  getPackIcons: () => getPackIcons(),
+  setPackIcon: (...a: unknown[]) => setPackIcon(...a),
 }));
 vi.mock("../mobile.js", async (importActual) => ({
   ...(await importActual<typeof import("../mobile.js")>()),
@@ -21,7 +25,8 @@ vi.mock("../mobile.js", async (importActual) => ({
 }));
 vi.mock("../../ui/NotificationToast.js", () => ({ showError: vi.fn(), showSuccess: vi.fn(), showToast: vi.fn() }));
 
-import { openEmojiPicker, openReactionPicker } from "./emoji_picker.js";
+import { openEmojiPicker, openReactionPicker, openStickerPicker } from "./emoji_picker.js";
+import { showError } from "../../ui/NotificationToast.js";
 import { setComponents, customEmojiMxc } from "./context.js";
 import { _resetCustomEmojiCache } from "./custom_emoji.js";
 import { AppState } from "../state.js";
@@ -69,6 +74,8 @@ beforeEach(() => {
   getEmojiPacks.mockReset();
   getEmojiPacks.mockResolvedValue([pack("blobs", ["partyblob", "blobcat"])]);
   ipcSendReaction.mockClear();
+  getPackIcons.mockReset().mockResolvedValue({});
+  setPackIcon.mockReset().mockResolvedValue();
   AppState.set("currentRoomId", ROOM);
   AppState.set("currentTimeline", []);
 
@@ -187,5 +194,106 @@ describe("reactions", () => {
     type("lgtm!!");
     press("Enter");
     expect(ipcSendReaction).toHaveBeenCalledExactlyOnceWith(ROOM, "$e", "lgtm!!");
+  });
+});
+
+describe("a sticker pack's icon", () => {
+  const rail = () => picker.getElement().querySelector<HTMLElement>(".sticker-picker__pack")!;
+  const activeTab = () => picker.getElement().querySelector<HTMLElement>(".emoji-picker__tab--active")!.dataset.tab;
+  const tabs = () =>
+    [...picker.getElement().querySelectorAll<HTMLElement>(".emoji-picker__tab")]
+      .filter((t) => t.style.display !== "none")
+      .map((t) => t.dataset.tab);
+
+  async function chooseIcon(): Promise<void> {
+    openStickerPicker();
+    await flush();
+    rail().querySelector<HTMLElement>(".sticker-picker__pack-edit")!.click();
+    await flush();
+  }
+
+  it("offers emoji, stickers and symbols, and no GIFs", async () => {
+    await chooseIcon();
+    expect(picker.getElement().getAttribute("aria-label")).toBe("Icon for BLOBS");
+    expect(tabs()).toEqual(["emoji", "sticker", "symbol"]);
+    picker.hide();
+    openStickerPicker();
+    expect(tabs()).toEqual(["emoji", "sticker", "gif"]);
+  });
+
+  it("is an emoji, a custom emoji, a sticker or a symbol, then back to the stickers", async () => {
+    const picks: Array<[() => void, unknown]> = [
+      [() => { type("joy"); press("Enter"); }, { kind: "emoji", glyph: "😂" }],
+      [() => { type("partyblob"); press("Enter"); }, { kind: "image", url: "mxc://x/partyblob" }],
+      [() => {
+        picker.getElement().querySelector<HTMLElement>('[data-tab="sticker"]')!.click();
+        press("Enter");
+      }, { kind: "image", url: "mxc://x/blobs_sticker" }],
+      [() => {
+        picker.getElement().querySelector<HTMLElement>('[data-tab="symbol"]')!.click();
+        press("Enter");
+      }, { kind: "symbol", name: "star" }],
+    ];
+    for (const [pick, icon] of picks) {
+      await chooseIcon();
+      pick();
+      expect(setPackIcon).toHaveBeenLastCalledWith("blobs", icon);
+      expect(picker.isVisible()).toBe(true);
+      expect(activeTab()).toBe("sticker");
+    }
+    expect(rail().querySelector(".sticker-picker__pack-icon svg")).not.toBeNull();
+  });
+
+  it("goes back to the pack's own picture", async () => {
+    getPackIcons.mockResolvedValue({ icons: { blobs: { kind: "emoji", glyph: "🦆" } } });
+    openStickerPicker();
+    await flush();
+    const icon = () => rail().querySelector<HTMLElement>(".sticker-picker__pack-icon")!;
+    expect(icon().textContent).toBe("🦆");
+    await chooseIcon();
+    picker.getElement().querySelector<HTMLElement>('[data-tab="symbol"]')!.click();
+    getPackIcons.mockResolvedValue({});
+    picker.getElement().querySelector<HTMLElement>(".pack-icon-panel__reset")!.click();
+    expect(setPackIcon).toHaveBeenLastCalledWith("blobs", null);
+    expect(icon().querySelector("img")).not.toBeNull();
+  });
+
+  // Going back to the stickers reads the icons again while the new one is
+  // still being saved, so the answer can be from before it.
+  it("isn't undone by a read answered from before it was saved", async () => {
+    let saved!: () => void;
+    setPackIcon.mockReturnValueOnce(new Promise((r) => { saved = r; }));
+    let answer!: (v: unknown) => void;
+    await chooseIcon();
+    getPackIcons.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    type("joy");
+    press("Enter");
+    await flush();
+    const glyph = () => rail().querySelector(".sticker-picker__pack-icon")!.textContent;
+    openStickerPicker(); // a read answered while it is being saved
+    await flush();
+    expect(glyph()).toBe("😂");
+    saved();
+    await flush();
+    answer({}); // and one answered after
+    await flush();
+    expect(glyph()).toBe("😂");
+  });
+
+  it("is put back, with a message, when it can't be saved", async () => {
+    setPackIcon.mockRejectedValue(new Error("offline"));
+    await chooseIcon();
+    type("joy");
+    press("Enter");
+    await flush();
+    expect(showError).toHaveBeenCalledWith("Couldn't save the icon: offline");
+    expect(rail().querySelector(".sticker-picker__pack-icon")!.textContent).toBe("");
+  });
+
+  it("says why there are no stickers when the packs can't be loaded", async () => {
+    getEmojiPacks.mockRejectedValue(new Error("no network"));
+    openStickerPicker();
+    await flush();
+    expect(picker.getElement().textContent).toContain("Couldn't load stickers: no network");
   });
 });

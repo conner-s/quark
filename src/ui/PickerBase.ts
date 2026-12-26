@@ -131,8 +131,14 @@ export interface SelectionListOptions {
   columns: number;
   /** How to mark the active item. */
   highlight: HighlightStrategy;
-  /** Live cell/item elements at navigation time. */
-  getItems: () => readonly HTMLElement[];
+  /** Live cell/item elements at navigation time. Omit only with `virtual`. */
+  getItems?: () => readonly HTMLElement[];
+  /**
+   * In place of `getItems`, for a list too long to keep in the document:
+   * `reveal` scrolls an item into view and returns its element. Takes the
+   * `tabindex` highlight.
+   */
+  virtual?: { count(): number; reveal(index: number): HTMLElement | null };
   /** Invoked when the active item should be activated (Enter / select). */
   onSelect: (index: number) => void;
   /**
@@ -190,7 +196,11 @@ export class SelectionList {
 
   /** Reset focus to a given index (clamped) and re-apply highlighting. */
   setFocus(index: number): void {
-    const items = this._opts.getItems();
+    if (this._opts.virtual) {
+      this._setVirtualFocus(this._opts.virtual, index);
+      return;
+    }
+    const items = this._items();
     if (items.length === 0) {
       this._focusIndex = 0;
       return;
@@ -212,7 +222,7 @@ export class SelectionList {
 
   /** Re-apply highlight without moving (e.g. after a re-render). */
   refresh(): void {
-    const items = this._opts.getItems();
+    const items = this._items();
     if (items.length === 0) return;
     this._focusIndex = Math.max(0, Math.min(this._focusIndex, items.length - 1));
     this._applyHighlight(items, this._focusIndex);
@@ -238,8 +248,7 @@ export class SelectionList {
    * nav action, or one the picker's `onAction` accepted.
    */
   dispatch(action: NavAction | (string & {})): boolean {
-    const items = this._opts.getItems();
-    const total = items.length;
+    const total = this._opts.virtual?.count() ?? this._items().length;
     const cols = Math.max(1, this._opts.columns);
 
     if (this._opts.move && isDirectional(action)) {
@@ -278,6 +287,23 @@ export class SelectionList {
         // the caller can route it.
         return this._opts.onAction?.(action) ?? false;
     }
+  }
+
+  private _items(): readonly HTMLElement[] {
+    return this._opts.getItems?.() ?? [];
+  }
+
+  /** `setFocus` for a virtual list, where only the items in view have elements. */
+  private _setVirtualFocus(list: NonNullable<SelectionListOptions["virtual"]>, index: number): void {
+    this._focusIndex = Math.max(0, Math.min(index, list.count() - 1));
+    const el = list.reveal(this._focusIndex);
+    if (!el) return;
+    if (this._highlighted && this._highlighted.el !== el) this._highlighted.el.setAttribute("tabindex", "-1");
+    el.setAttribute("tabindex", "0");
+    this._highlighted = { el, index: this._focusIndex };
+    // `reveal` has scrolled it in already.
+    el.focus({ preventScroll: true });
+    this._opts.onFocusChange?.(this._focusIndex);
   }
 
   /**

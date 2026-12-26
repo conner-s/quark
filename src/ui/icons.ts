@@ -76,3 +76,11 @@ export function plusIcon(): SVGSVGElement {
     ["line", { x1: "5", y1: "12", x2: "19", y2: "12" }],
   ]);
 }
+
+/** Pencil — edit. */
+export function pencilIcon(): SVGSVGElement {
+  return strokeIcon([
+    ["path", { d: "M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z", "stroke-linejoin": "round" }],
+    ["line", { x1: "13.5", y1: "7", x2: "17", y2: "10.5" }],
+  ]);
+}

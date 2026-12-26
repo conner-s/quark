@@ -2,6 +2,7 @@
 // src-tauri/src/commands.rs ("Pack Management Commands"). Each edit re-reads
 // the pack from the server and returns it as written.
 
+import type { PackIcon } from "../app/pack_icons.js";
 import { invoke } from "./invoke.js";
 import type {
   AddImagesResult,
@@ -27,6 +28,16 @@ export async function getRoomPacks(roomId: string): Promise<RoomPacks> {
 /** The room packs listed in im.ponies.emote_rooms. */
 export async function getFavoritePacks(): Promise<FavoritePack[]> {
   return invoke<FavoritePack[]>("get_favorite_packs");
+}
+
+/** The icons the account gave sticker packs (tel.quark.pack_icons), as stored: see `parsePackIcons`. */
+export async function getPackIcons(): Promise<unknown> {
+  return invoke<unknown>("get_pack_icons");
+}
+
+/** Set one pack's icon, or remove it with null. */
+export async function setPackIcon(packId: string, icon: PackIcon | null): Promise<void> {
+  return invoke<void>("set_pack_icon", { packId, icon });
 }
 
 /** Upload an image for a pack (unencrypted); resolves to its mxc:// URL. */

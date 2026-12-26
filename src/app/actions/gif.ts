@@ -1,13 +1,11 @@
-// Sticker and GIF actions: the emoji picker's sticker tab (load, send) and the
-// GIF search picker. Opening the emoji picker itself is in ./emoji_picker.ts.
+// Sticker and GIF actions: sending a sticker, and the GIF search picker.
+// Opening the emoji picker, and loading what it lists, is in ./emoji_picker.ts.
 
 import { AppState } from "../state.js";
 
 import {
-  getThumbnail,
   searchGifs,
   sendGif as ipcSendGif,
-  getStickerPacks,
   sendSticker as ipcSendSticker,
 } from "../../ipc/index.js";
 
@@ -15,6 +13,7 @@ import { getAppConfig } from "../../ipc/app_config.js";
 
 import type { MessageData } from "../../ui/Timeline.js";
 import type { StickerEntry } from "../../ui/EmojiPicker.js";
+import { stickerThumbs } from "../sticker_thumbs.js";
 
 import { showError, showSuccess } from "../../ui/NotificationToast.js";
 
@@ -23,7 +22,6 @@ import {
   _ownSentEventIds,
   _memberAvatarMxc,
   _avatarDataUrl,
-  _emojiImageCache,
   _messageMediaCache,
   loadMessageMedia,
 } from "./context.js";
@@ -88,7 +86,7 @@ export async function sendPickedSticker(sticker: StickerEntry): Promise<void> {
   if (!threadRootEventId && sticker.url.startsWith("mxc://")) {
     // The thumbnail can stand in only where the row knows its real size;
     // elsewhere the row would keep the thumbnail's.
-    const thumbnail = sticker.info?.w && sticker.info.h ? _emojiImageCache.get(sticker.url) : undefined;
+    const thumbnail = sticker.info?.w && sticker.info.h ? stickerThumbs.get(sticker.url) : undefined;
     const ready = _messageMediaCache.get(sticker.url);
     if (ready ?? thumbnail) timeline.updateMessageMedia(rowId, (ready ?? thumbnail)!);
     if (!ready) {
@@ -120,49 +118,6 @@ export async function sendPickedSticker(sticker: StickerEntry): Promise<void> {
     }
   } catch (err) {
     showError(`Failed to send sticker: ${err instanceof Error ? err.message : String(err)}`);
-  }
-}
-
-/** Load the current room's sticker packs into the emoji picker's sticker tab. */
-export async function loadStickersIntoPicker(): Promise<void> {
-  const { emojiPicker } = getComponents();
-  const roomId = AppState.get("currentRoomId");
-  try {
-    const packs = await getStickerPacks(roomId ?? undefined);
-    const stickers: StickerEntry[] = [];
-    for (const pack of packs) {
-      for (const e of pack.emojis) {
-        stickers.push({
-          id: `${pack.pack_id}::${e.shortcode}`,
-          name: e.body ?? e.shortcode,
-          url: e.url,
-          thumbnailUrl: e.url.startsWith("mxc://") ? undefined : e.url,
-          packName: pack.display_name ?? pack.pack_id,
-          info: e.info ?? undefined,
-        });
-      }
-    }
-    emojiPicker.setStickers(stickers);
-
-    // Resolve mxc:// thumbnails asynchronously and patch cells as each arrives
-    for (const sticker of stickers) {
-      if (!sticker.url.startsWith("mxc://")) continue;
-      const mxc = sticker.url;
-      if (_emojiImageCache.has(mxc)) {
-        emojiPicker.updateStickerThumbnail(sticker.id, _emojiImageCache.get(mxc)!);
-        continue;
-      }
-      const capturedId = sticker.id;
-      getThumbnail(mxc, 96, 96)
-        .then((dl) => {
-          const dataUrl = `data:${dl.mime_type};base64,${dl.data_base64}`;
-          _emojiImageCache.set(mxc, dataUrl);
-          emojiPicker.updateStickerThumbnail(capturedId, dataUrl);
-        })
-        .catch(() => { /* non-critical */ });
-    }
-  } catch {
-    emojiPicker.setStickers([]);
   }
 }
 

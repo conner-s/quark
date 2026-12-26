@@ -1,5 +1,5 @@
 // Mock backend for emoji/sticker packs (#12): an in-memory store the write
-// commands change and `get_emoji_packs` / `get_sticker_packs` read, so the
+// commands change and `get_emoji_packs` reads, so the
 // `pnpm dev` build shows an edit in the pickers the way the real backend does.
 // Mirrors src-tauri/src/matrix/packs.rs and emoji.rs closely enough to drive
 // the UI; it is not a second implementation to test the backend against.
@@ -38,9 +38,11 @@ const svg = (glyph: string): string =>
 let user: MockPack;
 let rooms: Map<string, Map<string, MockPack>>;
 let favorites: Map<string, Set<string>>;
+let packIcons: Record<string, unknown>;
 
 /** Put the store back to its seed (tests). */
 export function _resetMockPacks(): void {
+  packIcons = {};
   user = {
     pack: { display_name: "Mock Emoji", usage: ["emoticon"] },
     images: {
@@ -230,10 +232,12 @@ export function mockPacksInvoke(
   switch (cmd) {
     case "get_emoji_packs":
       return emojiPacks(ctx, (a.roomId as string | undefined) ?? null);
-    case "get_sticker_packs":
-      return emojiPacks(ctx, (a.roomId as string | undefined) ?? null)
-        .map((p) => ({ ...p, emojis: p.emojis.filter((e) => e.usage.includes("sticker")) }))
-        .filter((p) => p.emojis.length > 0);
+    case "get_pack_icons":
+      return { icons: { ...packIcons } };
+    case "set_pack_icon":
+      if (a.icon) packIcons[a.packId as string] = a.icon;
+      else delete packIcons[a.packId as string];
+      return;
     case "get_user_pack":
       return editable(user, null, null);
     case "get_room_packs": {

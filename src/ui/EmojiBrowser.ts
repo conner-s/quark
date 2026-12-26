@@ -156,7 +156,7 @@ export class EmojiBrowser implements PickerPanel {
     this._keys = {
       searchEl: this._searchEl,
       list: this._list,
-      cells: () => this._cells(),
+      indexOf: (el) => this._cells().indexOf(el),
       pick: (i) => this._pick(i),
       close: () => this._cb.onClose(),
       focusSearch: () => this.focusSearch(),

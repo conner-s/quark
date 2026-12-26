@@ -35,7 +35,7 @@ function context(kind: Kind): EmojiPickerContext {
     return {
       label: "Emoji picker",
       onEmoji: vi.fn(),
-      media: { onStickerTab: vi.fn(), onSticker: vi.fn(), onGif: vi.fn() },
+      media: { onSticker: vi.fn(), onGif: vi.fn(), onPackIcon: vi.fn() },
     };
   }
   const anchor = document.createElement("div");
@@ -388,7 +388,7 @@ describe("grid keys", () => {
     picker.open(compose);
     press("Tab");
     press("Tab");
-    expect(compose.media!.onStickerTab).toHaveBeenCalled();
+    expect(root().querySelector<HTMLElement>(".emoji-picker__tab--active")!.dataset.tab).toBe("sticker");
     picker.hide();
 
     picker.open(context("reaction"));
@@ -433,6 +433,8 @@ describe("pointer and touch", () => {
 
 describe("sticker tab", () => {
   const sticker = (id: string, name: string) => ({ id, name, url: `https://x/${id}.png`, packName: "Pack" });
+  const pack = (...stickers: ReturnType<typeof sticker>[]) =>
+    stickers.length > 0 ? [{ id: "p", name: "Pack", stickers }] : [];
   const focusedSticker = () => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") ?? null;
 
   function openStickers(): EmojiPickerContext {
@@ -445,23 +447,23 @@ describe("sticker tab", () => {
   // It opens on the previous room's stickers while the room's load; the load
   // replaced the cell that had focus, and focus fell out of the picker.
   it("keeps keyboard focus in the picker when the room's stickers arrive", () => {
-    picker.setStickers([sticker("a", "Alpha"), sticker("b", "Beta")]);
+    picker.setStickerPacks(pack(sticker("a", "Alpha"), sticker("b", "Beta")));
     openStickers();
     expect(focusedSticker()).toBe("Alpha");
     press("l");
     expect(focusedSticker()).toBe("Beta");
-    picker.setStickers([sticker("c", "Gamma"), sticker("b", "Beta")]);
+    picker.setStickerPacks(pack(sticker("c", "Gamma"), sticker("b", "Beta")));
     expect(focusedSticker()).toBe("Beta"); // still listed: still focused
-    picker.setStickers([sticker("z", "Zeta")]);
+    picker.setStickerPacks(pack(sticker("z", "Zeta")));
     expect(focusedSticker()).toBe("Zeta");
-    picker.setStickers([]);
+    picker.setStickerPacks([]);
     expect(document.activeElement).toBe(root());
     press("Escape");
     expect(picker.isVisible()).toBe(false);
   });
 
   it("routes its keys like the emoji tab: Space picks, an IME's Enter does not", () => {
-    picker.setStickers([sticker("a", "Alpha"), sticker("b", "Beta")]);
+    picker.setStickerPacks(pack(sticker("a", "Alpha"), sticker("b", "Beta")));
     const ctx = openStickers();
     press("/");
     root().querySelector<HTMLInputElement>(".sticker-picker__search")!.value = "be";

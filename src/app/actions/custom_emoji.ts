@@ -1,4 +1,4 @@
-// The one loader for a room's custom (MSC2545) emoji.
+// The one loader for a room's custom (MSC2545) emoji and stickers.
 //
 // The compose picker, the reaction picker and `:shortcode` autocomplete each
 // used to read the packs themselves: three copies of the `emoticon` filter and
@@ -10,6 +10,7 @@
 import { getEmojiPacks } from "../../ipc/index.js";
 import type { EmojiPack } from "../../ipc/types.js";
 import type { CustomEmoji, CustomEmojiPack } from "../../ui/emoji_catalog.js";
+import { toStickerPacks, type StickerPack } from "../../ui/sticker_catalog.js";
 import {
   _emojiImageCache,
   _resetEmojiThumbnailsInFlight,
@@ -26,10 +27,16 @@ export interface CustomEmojiListener {
   onPacks(packs: CustomEmojiPack[]): void;
   /** A thumbnail resolved: `url` is the emoji's source, `imageUrl` displayable. */
   onImage?(url: string, imageUrl: string): void;
+  /** The room's sticker packs, from the same load; as `onPacks`, but not called before there are any. */
+  onStickers?(packs: StickerPack[]): void;
+  /** The load failed; what was cached stands. */
+  onError?(message: string): void;
 }
 
 /** Packs by room ID ("" for no room: the account's own packs). */
 const _packCache = new Map<string, CustomEmojiPack[]>();
+/** The same loads' sticker packs. */
+const _stickerCache = new Map<string, StickerPack[]>();
 
 /** Bumped whenever the packs change under the cache (a pack was edited). */
 let _version = 0;
@@ -65,6 +72,7 @@ export function onCustomEmojiInvalidated(listener: () => void): () => void {
  */
 export function invalidateCustomEmoji(): void {
   _packCache.clear();
+  _stickerCache.clear();
   _version++;
   for (const listener of _invalidationListeners) listener();
 }
@@ -157,6 +165,11 @@ export async function loadCustomEmoji(
   let finished!: () => void;
   _latestLoad.set(key, { seq, done: new Promise<void>((r) => { finished = r; }) });
   listener.onPacks(cachedCustomEmoji(roomId));
+  const reportStickers = (): void => {
+    const packs = _stickerCache.get(key);
+    if (packs) listener.onStickers?.(packs);
+  };
+  reportStickers();
   try {
     const raw: EmojiPack[] = await getEmojiPacks(roomId ?? undefined);
     // Every room's answer carries the personal pack and favorites; the newest
@@ -168,17 +181,20 @@ export async function loadCustomEmoji(
     const latest = _latestLoad.get(key);
     if (latest?.seq === seq) {
       _packCache.set(key, toCustomPacks(raw, key));
+      _stickerCache.set(key, toStickerPacks(raw));
     } else if (latest) {
       // Overtaken: the newer load has the say; report what it finds.
       await latest.done;
     }
-  } catch {
+  } catch (err) {
+    listener.onError?.(err instanceof Error ? err.message : String(err));
     return _packCache.get(key) ?? [];
   } finally {
     finished();
   }
   const packs = _packCache.get(key) ?? [];
   listener.onPacks(withImages(packs));
+  reportStickers();
   for (const pack of packs) {
     for (const e of pack.emojis) {
       if (!e.url.startsWith("mxc://") || _emojiImageCache.has(e.url)) continue;
@@ -193,6 +209,7 @@ export async function loadCustomEmoji(
 /** Test seam: forget cached packs. */
 export function _resetCustomEmojiCache(): void {
   _packCache.clear();
+  _stickerCache.clear();
   _shortcodeToMxcByRoom.clear();
   _shortcodeToMxcEverywhere.clear();
   _everywhereSeq = 0;
