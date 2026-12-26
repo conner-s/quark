@@ -67,6 +67,20 @@ export const CALL_ACTIONS: readonly ActionEntry[] = [
     parityExempt: NO_TOUCH,
   },
   {
+    id: "call-pin",
+    description: "Call: pin the next video, so that it is the one shown large and hovering",
+    requires: ["session", "desktop"],
+    bindings: [{ sequence: "gp", context: "global" }],
+    parityExempt: NO_TOUCH,
+  },
+  {
+    id: "call-popout",
+    description: "Call: open the video in a window that stays on top",
+    requires: ["session", "desktop"],
+    bindings: [{ sequence: "go", context: "global" }],
+    parityExempt: NO_TOUCH,
+  },
+  {
     id: "call-link",
     description: "Copy a link that lets anyone join this room's call from a browser",
     requires: ["room", "desktop"],

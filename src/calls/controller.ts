@@ -17,8 +17,10 @@ import { getAccountMute } from "../ipc/notifications.js";
 import { askConfirm } from "../ui/ConfirmDialog.js";
 import { showError, showSuccess, showToast } from "../ui/NotificationToast.js";
 import { cameraProblem } from "./devices.js";
+import { hovering, nextStream, spotlight, type Watchable } from "./feature.js";
 import { callIcon } from "./icons.js";
 import { LocalMedia } from "./media.js";
+import { PopOuts, type PopOutView } from "./popout.js";
 import { Ringer, RING_MS } from "./ringer.js";
 import { RingCards } from "./ring_view.js";
 import { CallPeopleRows } from "./room_list.js";
@@ -81,15 +83,18 @@ export function peerTile(
   peer: Peer,
   member: CallMember | undefined,
   now: number,
-): Pick<TileData, "name" | "muted" | "picture" | "note" | "trouble"> {
+): Pick<TileData, "name" | "muted" | "picture" | "screen" | "note" | "trouble"> {
   const settled = now - peer.since > UNCLAIMED_MS;
   const who = member ? memberName(member) : `${peer.label || "someone"}${settled ? " (guest)" : ""}`;
   // What they last said themselves beats their entry in the room, which is slower.
   const camera = peer.camera ?? member?.camera ?? true;
+  const picture = peer.state !== "connecting" && camera && peer.video.videoWidth > 0;
+  const screen = picture && peer.screen;
   return {
-    name: peer.state === "connecting" ? `${who} · connecting…` : who,
+    name: peer.state === "connecting" ? `${who} · connecting…` : screen ? `${who}'s screen` : who,
     muted: peer.muted ?? member?.muted ?? false,
-    picture: peer.state !== "connecting" && camera && peer.video.videoWidth > 0,
+    picture,
+    screen,
     ...(peer.state === "lost" ? { note: "Reconnecting…", trouble: true } : {}),
   };
 }
@@ -120,6 +125,11 @@ export class Calls implements CallHandlers {
     onChange: () => this._drawRings(),
   });
   private _joining = false;
+  private _pinned: string | null = null;
+  private _hovered: string | null = null;
+  /** Videos you closed the hovering window of, until you are back in the call's room. */
+  private readonly _hidden = new Set<string>();
+  private readonly _popOuts = new PopOuts(() => this._draw());
   private _listening = false;
   private _renewTimer: number | undefined;
   private _flagsTimer: number | undefined;
@@ -209,6 +219,11 @@ export class Calls implements CallHandlers {
       case "call-camera": return this.camera();
       case "call-share": return this.share();
       case "call-layout": return this.layout();
+      case "call-pin": return this.next();
+      case "call-popout": {
+        const watched = this._watched();
+        return watched ? this.popOut(watched) : void (this._active && showToast("Nobody is sharing a camera or screen."));
+      }
       case "call-link": return void this.link();
       case "call-new-link": return void this._newLink();
       case "call-test": return void openCallTest().catch((e: unknown) => showError(messageOf(e)));
@@ -255,6 +270,9 @@ export class Calls implements CallHandlers {
     this._active = null;
     window.clearInterval(this._renewTimer);
     window.clearTimeout(this._flagsTimer);
+    this._pinned = this._hovered = null;
+    this._hidden.clear();
+    this._popOuts.closeAll();
     active.media.close();
     this._draw();
     await Promise.all([
@@ -289,6 +307,37 @@ export class Calls implements CallHandlers {
 
   open(): void {
     if (this._active) void selectRoom(this._active.roomId);
+  }
+
+  pin(id: string): void {
+    this._pinned = this._pinned === id ? null : id;
+    this._draw();
+  }
+
+  /** Pin the next video. In the call's room, everyone the same size comes after the last. */
+  next(): void {
+    const streams = this._streams().filter((s) => !this._away() || !this._popOuts.has(s.id));
+    this._pinned = this._away()
+      ? (nextStream(streams, this._hovered) ?? nextStream(streams, null))
+      : nextStream(streams, this._pinned);
+    // Asked for again.
+    if (this._pinned) this._hidden.delete(this._pinned);
+    this._draw();
+  }
+
+  hide(id: string): void {
+    this._hidden.add(id);
+    this._draw();
+  }
+
+  popOut(id: string): void {
+    const view = this._popOutViews().get(id);
+    if (!view) return;
+    try {
+      this._popOuts.open(id, view);
+    } catch (e) {
+      showError(`Couldn't open the video: ${messageOf(e)}`);
+    }
   }
 
   async link(): Promise<void> {
@@ -407,6 +456,40 @@ export class Calls implements CallHandlers {
     return AppState.get("roomListCache").find((r) => r.room_id === roomId)?.name ?? "this room";
   }
 
+  // ── Watching ──────────────────────────────────────────────────────────────
+
+  private _away(): boolean {
+    return AppState.get("currentRoomId") !== this._active?.roomId || AppState.get("homeViewActive");
+  }
+
+  /** Everyone else's streams. */
+  private _streams(): Watchable[] {
+    const active = this._active;
+    if (!active) return [];
+    const now = performance.now();
+    return active.session.peers.map((peer) => {
+      const { picture, screen } = peerTile(peer, active.known.get(peer.streamId), now);
+      return { id: peer.streamId, picture, screen };
+    });
+  }
+
+  /** The one that hovers, or that is large in the call, or else the first with a picture. */
+  private _watched(): string | null {
+    const streams = this._streams();
+    return (this._away() ? this._hovered : spotlight(streams, this._pinned)) ?? streams.find((s) => s.picture)?.id ?? null;
+  }
+
+  private _popOutViews(): Map<string, PopOutView> {
+    const active = this._active;
+    const now = performance.now();
+    return new Map(
+      (active?.session.peers ?? []).map((peer) => {
+        const { name, picture } = peerTile(peer, active!.known.get(peer.streamId), now);
+        return [peer.streamId, { name, stream: picture ? (peer.video.srcObject as MediaStream | null) : null }];
+      }),
+    );
+  }
+
   // ── Drawing ───────────────────────────────────────────────────────────────
 
   private _draw(): void {
@@ -479,7 +562,17 @@ export class Calls implements CallHandlers {
       name: "you",
       muted: media.muted,
       picture: !!media.preview,
+      screen: media.sharing,
     });
+    const streams = this._streams();
+    const away = this._away();
+    if (!away) this._hidden.clear();
+    // One that has a window of its own needn't hover as well.
+    const free = streams.filter((s) => !this._popOuts.has(s.id));
+    this._hovered = away
+      ? hovering(free, { pinned: this._pinned, current: this._hovered, hidden: this._hidden })
+      : null;
+    this._popOuts.update(this._popOutViews());
     const alone = tiles.length === 1;
     const direct = AppState.get("roomListCache").find((r) => r.room_id === roomId)?.is_direct;
     // Only while it can still be ringing there.
@@ -491,12 +584,15 @@ export class Calls implements CallHandlers {
       muted: media.muted,
       camera: media.camera,
       sharing: media.sharing,
-      away: AppState.get("currentRoomId") !== roomId || AppState.get("homeViewActive"),
+      away,
+      spotlight: spotlight(streams, this._pinned),
+      pinned: this._pinned,
+      hovering: this._hovered,
+      more: free.filter((s) => s.picture).length > 1,
     });
     const own = this._view!.own;
     if (own && own.video.srcObject !== media.preview) {
       own.video.muted = true;
-      own.video.classList.toggle("call-tile__video--screen", media.sharing);
       own.video.classList.toggle("call-tile__video--mirror", !media.sharing);
       if (media.preview) void showCapture(own.video, media.preview).catch((e) => console.warn("[calls] preview:", e));
       else own.video.srcObject = null;

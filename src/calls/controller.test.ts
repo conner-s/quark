@@ -23,7 +23,7 @@ function peer(over: Partial<Peer> = {}, width = 640): Peer {
   const video = document.createElement("video");
   Object.defineProperty(video, "videoWidth", { value: width });
   return {
-    streamId: "quark_a", video, state: "live", since: 0, label: "", muted: null, camera: null, speaking: false, ...over,
+    streamId: "quark_a", video, state: "live", since: 0, label: "", muted: null, camera: null, screen: false, speaking: false, ...over,
   };
 }
 

@@ -3,14 +3,15 @@ import { CallPeopleRows } from "./room_list.js";
 import { CallView, type CallHandlers, type PanelData, type TileData } from "./view.js";
 
 const handlers = Object.fromEntries(
-  ["join", "mute", "camera", "share", "layout", "leave", "link", "open"].map((name) => [name, vi.fn()]),
+  ["join", "mute", "camera", "share", "layout", "leave", "link", "open", "pin", "popOut", "next", "hide"].map((name) => [name, vi.fn()]),
 ) as unknown as CallHandlers;
 
 const tile = (id: string, over: Partial<TileData> = {}): TileData => ({
-  id, name: id, color: "red", muted: false, picture: false, video: document.createElement("video"), ...over,
+  id, name: id, color: "red", muted: false, picture: false, screen: false, video: document.createElement("video"), ...over,
 });
 const panel = (tiles: TileData[], over: Partial<PanelData> = {}): PanelData => ({
-  title: "dev", tiles, state: "", muted: false, camera: false, sharing: false, away: false, ...over,
+  title: "dev", tiles, state: "", muted: false, camera: false, sharing: false, away: false,
+  spotlight: null, pinned: null, hovering: null, more: false, ...over,
 });
 const names = (): string[] => [...document.querySelectorAll(".call-tile__name")].map((e) => e.textContent ?? "");
 
@@ -53,6 +54,28 @@ describe("CallView", () => {
     expect(document.body.classList).not.toContain("quark-call-beside");
     view.show(null);
     expect(document.body.className).toBe("");
+  });
+
+  it("hovers one video while you read another room, without moving it in the page", () => {
+    const [ada, lin] = [tile("ada", { picture: true }), tile("lin", { picture: true })];
+    view.show(panel([ada, lin]));
+    const parent = lin.video!.parentElement;
+    view.show(panel([ada, lin], { away: true, hovering: "lin", more: true }));
+    expect(document.body.classList).toContain("quark-call-float");
+    expect([...document.querySelectorAll(".call-tile--hovering")]).toEqual([parent]);
+    document.querySelector<HTMLButtonElement>('.call-float__tools [aria-label^="Open in"]')!.click();
+    expect(handlers.popOut).toHaveBeenLastCalledWith("lin");
+    view.show(panel([ada, lin]));
+    expect(document.body.classList).not.toContain("quark-call-float");
+    expect(document.querySelector<HTMLElement>(".call-panel")!.style.width).toBe("");
+  });
+
+  it("shows a pinned video large, and only offers a window for a picture", () => {
+    view.show(panel([tile("ada", { picture: true }), tile("lin")], { spotlight: "ada", pinned: "ada" }));
+    const [ada, lin] = document.querySelectorAll(".call-tile");
+    expect(ada.classList).toContain("call-tile--large");
+    expect(ada.querySelector("[aria-pressed=true]")).not.toBeNull();
+    expect(lin.classList).not.toContain("call-tile--picture");
   });
 
   it("offers to join a call you are not in", () => {

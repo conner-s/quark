@@ -4,7 +4,8 @@
 // From the "Quark call interface" design.
 
 import { callIcon } from "./icons.js";
-import { callButton, CallTile, type CallButton } from "./panel.js";
+import { Float } from "./float.js";
+import { callButton, CallTile, overlayButton, type CallButton } from "./panel.js";
 
 export interface TileData {
   /** Their stream, which is also what tells two people apart. */
@@ -17,6 +18,8 @@ export interface TileData {
   muted: boolean;
   /** Whether to show `video` rather than their avatar. */
   picture: boolean;
+  /** Whether that picture is a screen. */
+  screen: boolean;
   video?: HTMLVideoElement;
   /** What is wrong, or what is being waited for. */
   note?: string;
@@ -33,6 +36,13 @@ export interface PanelData {
   sharing: boolean;
   /** The call's room isn't the one on screen. */
   away: boolean;
+  /** Who to show large, in the call's room. */
+  spotlight: string | null;
+  pinned: string | null;
+  /** Whose video to hover while away. */
+  hovering: string | null;
+  /** Whether there is another one to hover instead. */
+  more: boolean;
 }
 
 export interface CallHandlers {
@@ -45,6 +55,13 @@ export interface CallHandlers {
   link(): void;
   /** Go to the call's room. */
   open(): void;
+  /** Pin this stream, or let go of it. */
+  pin(id: string): void;
+  popOut(id: string): void;
+  /** Hover the next video instead. */
+  next(): void;
+  /** Stop hovering this one. */
+  hide(id: string): void;
 }
 
 const LAYOUT_KEY = "call-beside";
@@ -102,6 +119,10 @@ export class CallView {
   private readonly _stripClock = document.createElement("span");
   private readonly _controls: Controls[];
   private readonly _tiles = new Map<string, CallTile>();
+  private readonly _pins = new Map<string, HTMLButtonElement>();
+  private readonly _float: Float;
+  private readonly _next: HTMLButtonElement;
+  private _hovering: string | null = null;
   private _beside = localStorage.getItem(LAYOUT_KEY) === "true";
 
   constructor(contentArea: HTMLElement, layoutRoot: HTMLElement, private readonly _on: CallHandlers) {
@@ -123,6 +144,21 @@ export class CallView {
       ),
       this._resizeHandle(),
     );
+    this._next = overlayButton("next", "Show the next video (gp)", () => _on.next());
+    const hovered = (act: (id: string) => void) => () => void (this._hovering && act(this._hovering));
+    const grip = div("call-float__resize");
+    this._panel.append(
+      grip,
+      div(
+        "call-over call-float__tools",
+        this._next,
+        overlayButton("popOut", "Open in its own window (go)", hovered((id) => _on.popOut(id))),
+        overlayButton("back", "Back to the call", () => _on.open()),
+        overlayButton("close", "Hide this video", hovered((id) => _on.hide(id))),
+      ),
+    );
+    this._panel.addEventListener("dblclick", () => void (this._hovering && _on.open()));
+    this._float = new Float(this._panel, grip);
 
     const where = button("call-strip__where", "", () => _on.open());
     where.append(callIcon("call"), this._stripRoom, this._stripClock);
@@ -145,8 +181,12 @@ export class CallView {
     this._strip.hidden = !data?.away;
     document.body.classList.toggle("quark-call-away", !!data?.away);
     document.body.classList.toggle("quark-call-beside", !!data && !data.away && this._beside);
+    this._hovering = data?.away ? data.hovering : null;
+    document.body.classList.toggle("quark-call-float", !!this._hovering);
     if (!data) {
+      this._float.show(null);
       this._tiles.clear();
+      this._pins.clear();
       this._stage.replaceChildren();
       this.own = null;
       return;
@@ -154,7 +194,9 @@ export class CallView {
     for (const controls of this._controls) controls.show(data);
     this._text.textContent = data.state;
     this._stripRoom.textContent = data.title;
-    this._showTiles(data.tiles);
+    this._showTiles(data);
+    this._next.hidden = !data.more;
+    this._float.show(this._hovering ? (this._tiles.get(this._hovering)?.video ?? null) : null);
   }
 
   setClock(clock: string): void {
@@ -199,19 +241,34 @@ export class CallView {
     document.body.classList.toggle("quark-call-beside", this._beside && inRoom);
   }
 
-  private _showTiles(tiles: TileData[]): void {
+  private _showTiles({ tiles, spotlight, pinned }: PanelData): void {
     const ids = new Set(tiles.map((t) => t.id));
     for (const [id, tile] of this._tiles) {
       if (ids.has(id)) continue;
       tile.element.remove();
       this._tiles.delete(id);
+      this._pins.delete(id);
     }
     for (const data of tiles) {
       let tile = this._tiles.get(data.id);
       if (!tile) {
         tile = new CallTile(data.name, data.video);
         this._tiles.set(data.id, tile);
-        if (!data.video) this.own = tile;
+        if (data.video) this._addTools(data.id, tile);
+        else this.own = tile;
+      }
+      const large = data.id === spotlight;
+      tile.element.classList.toggle("call-tile--large", large);
+      tile.element.classList.toggle("call-tile--hovering", data.id === this._hovering);
+      tile.element.classList.toggle("call-tile--picture", data.picture);
+      tile.screen = data.screen;
+      const pin = this._pins.get(data.id);
+      if (pin) {
+        const label = data.id === pinned ? "Unpin (gp)" : "Pin: show large, and hover it in other rooms (gp)";
+        pin.classList.toggle("call-over__btn--on", data.id === pinned);
+        pin.setAttribute("aria-pressed", String(data.id === pinned));
+        pin.title = label;
+        pin.setAttribute("aria-label", label);
       }
       tile.label = data.name;
       tile.setAvatar(data.initial ?? data.name, data.avatarUrl, data.color);
@@ -220,6 +277,11 @@ export class CallView {
       tile.muted = data.muted;
       tile.picture = data.picture;
     }
+    // Everyone else shares the column beside the large one.
+    const large = spotlight !== null && tiles.length > 1;
+    this._stage.classList.toggle("call-panel__stage--spotlight", large);
+    this._panel.classList.toggle("call-panel--large", large);
+    this._stage.style.setProperty("--call-others", String(Math.max(1, tiles.length - 1)));
     // Only when it differs: moving a playing video in the page pauses it.
     const order = tiles.map((t) => this._tiles.get(t.id)!.element);
     if (order.some((element, i) => this._stage.children[i] !== element)) {
@@ -229,17 +291,26 @@ export class CallView {
     }
   }
 
+  private _addTools(id: string, tile: CallTile): void {
+    const pin = overlayButton("pin", "Pin", () => this._on.pin(id));
+    this._pins.set(id, pin);
+    const popOut = overlayButton("popOut", "Open in its own window (go)", () => this._on.popOut(id));
+    popOut.classList.add("call-over__btn--picture");
+    tile.element.append(div("call-over", pin, popOut));
+  }
+
   /** Drag the edge towards the chat: the panel's height above it, its width beside it. */
   private _resizeHandle(): HTMLElement {
     const handle = div("call-panel__resize");
     handle.addEventListener("pointerdown", (start) => {
       start.preventDefault();
+      start.stopPropagation();
       handle.setPointerCapture(start.pointerId);
       const { width, height } = this._panel.getBoundingClientRect();
       const move = (e: PointerEvent): void => {
         const [name, size, least, most] = this._beside
           ? ["--call-width", width + start.clientX - e.clientX, 200, 700]
-          : ["--call-height", height + e.clientY - start.clientY, 160, window.innerHeight * 0.75];
+          : [this._panel.classList.contains("call-panel--large") ? "--call-height-large" : "--call-height", height + e.clientY - start.clientY, 160, window.innerHeight * 0.75];
         document.documentElement.style.setProperty(name as string, `${Math.min(most as number, Math.max(least as number, size as number))}px`);
       };
       handle.addEventListener("pointermove", move);

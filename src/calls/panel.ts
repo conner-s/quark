@@ -83,9 +83,28 @@ export class CallTile {
     this._avatar.hidden = !this.video.hidden || !this._note.hidden;
   }
 
+  /** Whether the picture is a screen, of which no edge may be cut off. */
+  set screen(on: boolean) {
+    this.video.classList.toggle("call-tile__video--screen", on);
+  }
+
   set trouble(on: boolean) {
     this.element.classList.toggle("call-tile--trouble", on);
   }
+}
+
+/** A small button over a video. */
+export function overlayButton(icon: CallIcon, label: string, onClick: () => void): HTMLButtonElement {
+  const element = make("button", "call-over__btn");
+  element.type = "button";
+  element.title = label;
+  element.setAttribute("aria-label", label);
+  element.append(callIcon(icon));
+  element.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  return element;
 }
 
 export interface CallButton {

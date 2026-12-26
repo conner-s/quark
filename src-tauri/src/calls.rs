@@ -25,6 +25,7 @@ use tauri::{
     AppHandle, Context, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
+mod popout;
 pub mod ring;
 pub mod rooms;
 
@@ -55,6 +56,7 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview_window("main") {
         enable_webrtc(&main);
         allow_capture_in(&main);
+        popout::allow_blank_windows(&main);
     }
     rooms::leave_on_close(app);
     ring::setup(app);

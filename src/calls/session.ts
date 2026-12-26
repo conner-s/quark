@@ -23,6 +23,8 @@ export interface Peer {
   /** Null until they say so themselves; then their room entry is older news. */
   muted: boolean | null;
   camera: boolean | null;
+  /** Whether their picture is a screen. Only people in Quark say. */
+  screen: boolean;
   speaking: boolean;
 }
 
@@ -40,7 +42,9 @@ interface Connection {
 /** Quark's own message between the people in a call. */
 interface Flags {
   muted: boolean;
+  /** Whether there is a picture: their camera or a screen. */
   camera: boolean;
+  screen: boolean;
 }
 
 /** About as loud as talking. */
@@ -53,7 +57,7 @@ const SILENCE_MS = 6000;
 function readFlags(data: unknown): Flags | null {
   const flags = (data as { quark_call?: Partial<Flags> } | null)?.quark_call;
   return typeof flags?.muted === "boolean" && typeof flags.camera === "boolean"
-    ? { muted: flags.muted, camera: flags.camera }
+    ? { muted: flags.muted, camera: flags.camera, screen: flags.screen === true }
     : null;
 }
 
@@ -173,7 +177,7 @@ export class CallSession {
     // Whoever connects later is told then.
     const reached = [...this._sdk.connections.values()].flatMap((c) => [c.publisher, c.viewer]);
     if (!reached.some((c) => (c as { dataChannel?: RTCDataChannel } | undefined)?.dataChannel?.readyState === "open")) return;
-    const flags: Flags = { muted: this._media.muted, camera: !!this._media.preview };
+    const flags: Flags = { muted: this._media.muted, camera: !!this._media.preview, screen: this._media.sharing };
     this._sdk.sendData({ quark_call: flags }, uuid);
   }
 
@@ -193,6 +197,7 @@ export class CallSession {
       label: "",
       muted: null,
       camera: null,
+      screen: false,
       speaking: false,
     };
     const connection: Connection = {

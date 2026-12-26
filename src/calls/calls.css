@@ -4,6 +4,8 @@
 
 .quark-layout {
   --call-height: 264px;
+  /* With one video large: enough to read a screen. */
+  --call-height-large: 52vh;
   --call-width: 280px;
 }
 
@@ -18,6 +20,10 @@
   flex: 0 0 auto;
   height: var(--call-height);
   border-bottom: var(--frame-width) var(--frame-line) var(--border-color);
+}
+
+.call-panel--room.call-panel--large {
+  height: var(--call-height-large);
 }
 
 .call-panel--room .call-panel__stage {
@@ -47,7 +53,7 @@
   padding-right: var(--call-width);
 }
 
-.quark-call-beside .call-panel--room {
+.quark-call-beside .content-area > .call-panel--room {
   position: absolute;
   inset: 0 0 0 auto;
   width: var(--call-width);
@@ -59,7 +65,7 @@
 /* Reading another room. It plays everyone's sound, and WebKit may pause a video
    that isn't laid out, so it keeps a size and only becomes invisible. The same
    goes for the area it is in, which Home hides. */
-.quark-call-away .call-panel--room {
+.quark-call-away .content-area > .call-panel--room {
   position: fixed;
   inset: 0 auto auto 0;
   width: 320px;
@@ -75,6 +81,154 @@
   inset: 0;
   visibility: hidden;
   pointer-events: none;
+}
+
+/* One of them large, everyone else in a column beside it. */
+.call-panel--room .call-panel__stage--spotlight {
+  grid-template-columns: minmax(0, 1fr) clamp(96px, 20%, 188px);
+  grid-template-rows: repeat(var(--call-others), minmax(0, 1fr));
+  grid-auto-rows: 0;
+}
+
+.call-panel__stage--spotlight > .call-tile {
+  grid-column: 2;
+}
+
+.call-panel__stage--spotlight > .call-tile--large {
+  grid-area: 1 / 1 / -1 / 2;
+}
+
+.call-panel__stage--spotlight > .call-tile:not(.call-tile--large) .call-tile__avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 17px;
+}
+
+/* In the side column: the large one on top. */
+.quark-call-beside .call-panel--room .call-panel__stage--spotlight {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 2fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.quark-call-beside .call-panel__stage--spotlight > .call-tile {
+  grid-column: 1;
+}
+
+.quark-call-beside .call-panel__stage--spotlight > .call-tile--large {
+  grid-area: 1 / 1;
+}
+
+/* ── Buttons over a video ──────────────────────────────────────────────── */
+
+.call-over {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+:is(.call-tile, .call-panel--room):hover > .call-over,
+.call-over:focus-within,
+.call-over:has(.call-over__btn--on) {
+  opacity: 1;
+}
+
+.call-over__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: var(--border-width) solid var(--border-color);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  color: var(--fg);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.call-over__btn[hidden],
+.call-tile:not(.call-tile--picture) .call-over__btn--picture {
+  display: none;
+}
+
+.call-over__btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.call-over__btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--focus-color);
+}
+
+.call-over__btn--on {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+/* ── Hovering while you read another room ──────────────────────────────── */
+
+/* The panel that would be invisible, shown again as one tile (float.ts). */
+.quark-call-float .content-area > .call-panel--room {
+  inset: auto;
+  z-index: 102;
+  visibility: visible;
+  pointer-events: auto;
+  border: var(--frame-width) var(--frame-line) var(--accent-primary);
+  border-radius: var(--frame-radius);
+  overflow: hidden;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 60%);
+  cursor: move;
+  touch-action: none;
+}
+
+.quark-call-float .call-panel--room .call-panel__stage {
+  display: block;
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+
+.quark-call-float .call-panel--room .call-tile {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.quark-call-float .call-panel--room :is(.call-bar, .call-panel__resize, .call-tile > .call-over),
+.quark-call-float .call-tile:not(.call-tile--hovering),
+.quark-call-float .call-tile:not(.call-tile--hovering) * {
+  visibility: hidden;
+}
+
+body:not(.quark-call-float) :is(.call-float__tools, .call-float__resize) {
+  display: none;
+}
+
+/* The corner away from the window's edge. */
+.call-float__resize {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 18px;
+  height: 18px;
+  z-index: 1;
+  border-top: 3px solid var(--accent-primary);
+  border-left: 3px solid var(--accent-primary);
+  opacity: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.call-panel--room:hover > .call-float__resize {
+  opacity: 0.8;
 }
 
 .call-panel__resize {

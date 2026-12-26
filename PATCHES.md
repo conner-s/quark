@@ -52,6 +52,13 @@ the guest link. A stream nobody in the room claims is labelled a guest; that nam
 From the "Quark call interface" design. Not built yet: push to talk, volume per person,
 anything on phones, macOS or Windows (untested there).
 
+**Watching.** `gp` pins a video (large in the call), and a shared screen goes large by itself. While
+another room is open, a video hovers over Quark if anyone but you has one: the pinned one, else a
+screen. It is the call panel itself, shrunk to one tile, because taking a playing video out of the
+page pauses it. `go` opens a video in a window of its own that stays on top: `window.open()` with a
+blank page, which `popout.rs` gives a view in the same web process, so it can show the same stream.
+No other page gets a window.
+
 **Ringing.** Joining an empty call calls the room; no event says so separately. It rings for 30
 seconds in direct messages (Settings → Calls can make that every room, or nothing), and other rooms
 get one quiet notice. `ga` joins, `gn` is "not now", which also keeps that room quiet for two
@@ -60,8 +67,8 @@ Muted rooms, notifications being off, and being in that call on another device a
 
 | Files | What |
 | --- | --- |
-| `src-tauri/src/calls.rs`, `src-tauri/src/calls/{rooms,ring}.rs` (new) | `calls.toml`; WebKitGTK's `enable-media-stream` and `enable-webrtc`; microphone, camera and screen access; VDO.Ninja's two hosts added to `connect-src` before Tauri starts; the test window. `rooms.rs` reads and writes the two events above. `ring.rs` puts up the desktop notifications, over GTK's D-Bus because Tauri's have no buttons on desktop. |
-| `src/calls/` (new) | `controller.ts` (joining, leaving, what to draw), `rooms.ts` (who is in which call), `session.ts` (the SDK), `media.ts` (what you send), `view.ts` + `calls.css` and `panel.ts` + `panel.css` (how it looks), `room_list.ts` (people under a room's row, put back by a `MutationObserver` so that `RoomList` needs no hook), `ringer.ts` (what rings and when), `ring_view.ts` (the card), `sounds.ts`, `actions.ts` + `run.ts` (keys and commands), `webkitgtk.ts` (workarounds), `mock.ts` (browser dev mode), Settings → Calls (`tab.ts`, `settings_tab.*`, `settings.ts`, `devices.ts`). |
+| `src-tauri/src/calls.rs`, `src-tauri/src/calls/{rooms,ring,popout}.rs` (new) | `calls.toml`; WebKitGTK's `enable-media-stream` and `enable-webrtc`; microphone, camera and screen access; VDO.Ninja's two hosts added to `connect-src` before Tauri starts; the test window. `rooms.rs` reads and writes the two events above. `ring.rs` puts up the desktop notifications, over GTK's D-Bus because Tauri's have no buttons on desktop. |
+| `src/calls/` (new) | `controller.ts` (joining, leaving, what to draw), `rooms.ts` (who is in which call), `session.ts` (the SDK), `media.ts` (what you send), `view.ts` + `calls.css` and `panel.ts` + `panel.css` (how it looks), `feature.ts` + `float.ts` + `popout.ts` (which video is large or hovers, and the two ways to watch it elsewhere), `room_list.ts` (people under a room's row, put back by a `MutationObserver` so that `RoomList` needs no hook), `ringer.ts` (what rings and when), `ring_view.ts` (the card), `sounds.ts`, `actions.ts` + `run.ts` (keys and commands), `webkitgtk.ts` (workarounds), `mock.ts` (browser dev mode), Settings → Calls (`tab.ts`, `settings_tab.*`, `settings.ts`, `devices.ts`). |
 | `src/spike/` (new) | The test call, a debugging aid: a call with a browser on vdo.ninja in a window of its own, without Matrix, with four checks and a log to copy. It tells a fault in sound and picture from one in the room. Opened with `:call-test` or from Settings → Calls. |
 | `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's), and `rtpmanager`: gst-plugins-good's jitter buffer built on its own with `nix/gst-rtpmanager-arrival-time.patch` (new). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc` and `packages.quark-webrtc-dev`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
