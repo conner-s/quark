@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<!-- The test call: fork-only and throwaway (PATCHES.md, src-tauri/src/calls.rs).
-     Not part of the app. Vite bundles it only when QUARK_WEBRTC_SPIKE is set,
-     and nothing in the app links here. The app's CSP applies, so no inline
+<!-- The test call, for finding out what is wrong with calls: fork-only (PATCHES.md,
+     src-tauri/src/calls.rs). Vite bundles it only when QUARK_WEBRTC_SPIKE is set.
+     It opens in a window of its own and shares no state with the app. The app's CSP applies, so no inline
      script or style. -->
 <html lang="en">
   <head>

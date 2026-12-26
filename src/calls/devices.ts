@@ -50,6 +50,18 @@ export function videoConstraints(settings: CallSettings, devices: MediaDeviceInf
 }
 
 /**
+ * Why a camera didn't open, in words. When the desktop was told not to share the
+ * camera, it is missing from the list rather than refused, and WebKitGTK reports
+ * that as an "Invalid constraint".
+ */
+export function cameraProblem(e: unknown): string {
+  const { name = "", message = String(e) } = (e ?? {}) as Partial<Error>;
+  return name === "OverconstrainedError" || name === "NotFoundError"
+    ? "no camera found. If one is connected, check that your desktop's privacy settings let apps use it"
+    : message;
+}
+
+/**
  * Send an element's sound to the chosen speaker. Call it on an element that has
  * no source yet: WebKitGTK 2.54.3 ignores a change made while one is playing,
  * and going back to the default, `setSinkId("")`, crashes its web process. So to

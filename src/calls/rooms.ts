@@ -56,6 +56,9 @@ export const showCallNotice = (roomId: string, kind: "ringing" | "started" | "mi
   invoke<void>("show_call_notice", { roomId, kind, title, body });
 export const closeCallNotice = (roomId: string) => invoke<void>("close_call_notice", { roomId });
 
+/** Open the test call's window: a call with a browser on vdo.ninja, without a room. */
+export const openCallTest = () => invoke<void>("open_call_test");
+
 /** What a member is called: their name in the room, or the first part of their ID. */
 export function memberName(member: Pick<CallMember, "user_id" | "display_name">): string {
   return member.display_name || member.user_id.replace(/^@([^:]+):.*$/, "$1");

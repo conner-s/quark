@@ -16,13 +16,14 @@ import { getConfig as getNotificationConfig } from "../app/notifications.js";
 import { getAccountMute } from "../ipc/notifications.js";
 import { askConfirm } from "../ui/ConfirmDialog.js";
 import { showError, showSuccess, showToast } from "../ui/NotificationToast.js";
+import { cameraProblem } from "./devices.js";
 import { callIcon } from "./icons.js";
 import { LocalMedia } from "./media.js";
 import { Ringer, RING_MS } from "./ringer.js";
 import { RingCards } from "./ring_view.js";
 import { CallPeopleRows } from "./room_list.js";
 import {
-  CallRooms, closeCallNotice, enterCall, guestLink, leaveCall, memberName, setUpCall, showCallNotice, type CallMember, type RoomCall,
+  CallRooms, closeCallNotice, enterCall, guestLink, leaveCall, memberName, openCallTest, setUpCall, showCallNotice, type CallMember, type RoomCall,
 } from "./rooms.js";
 import type { CallSession, Peer } from "./session.js";
 import { DEFAULT_CALL_SETTINGS, getCallSettings } from "./settings.js";
@@ -210,6 +211,7 @@ export class Calls implements CallHandlers {
       case "call-layout": return this.layout();
       case "call-link": return void this.link();
       case "call-new-link": return void this._newLink();
+      case "call-test": return void openCallTest().catch((e: unknown) => showError(messageOf(e)));
     }
   }
 
@@ -270,7 +272,7 @@ export class Calls implements CallHandlers {
 
   camera(): void {
     const media = this._active?.media;
-    media?.setCamera(!media.camera).catch((e: unknown) => showError(`Couldn't open your camera: ${messageOf(e)}`));
+    media?.setCamera(!media.camera).catch((e: unknown) => showError(`Couldn't open your camera: ${cameraProblem(e)}.`));
   }
 
   share(): void {

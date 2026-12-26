@@ -62,12 +62,12 @@ Muted rooms, notifications being off, and being in that call on another device a
 | --- | --- |
 | `src-tauri/src/calls.rs`, `src-tauri/src/calls/{rooms,ring}.rs` (new) | `calls.toml`; WebKitGTK's `enable-media-stream` and `enable-webrtc`; microphone, camera and screen access; VDO.Ninja's two hosts added to `connect-src` before Tauri starts; the test window. `rooms.rs` reads and writes the two events above. `ring.rs` puts up the desktop notifications, over GTK's D-Bus because Tauri's have no buttons on desktop. |
 | `src/calls/` (new) | `controller.ts` (joining, leaving, what to draw), `rooms.ts` (who is in which call), `session.ts` (the SDK), `media.ts` (what you send), `view.ts` + `calls.css` and `panel.ts` + `panel.css` (how it looks), `room_list.ts` (people under a room's row, put back by a `MutationObserver` so that `RoomList` needs no hook), `ringer.ts` (what rings and when), `ring_view.ts` (the card), `sounds.ts`, `actions.ts` + `run.ts` (keys and commands), `webkitgtk.ts` (workarounds), `mock.ts` (browser dev mode), Settings → Calls (`tab.ts`, `settings_tab.*`, `settings.ts`, `devices.ts`). |
-| `src/spike/` (new) | The test window's page: a call with vdo.ninja and four checks, without Matrix. |
+| `src/spike/` (new) | The test call, a debugging aid: a call with a browser on vdo.ninja in a window of its own, without Matrix, with four checks and a log to copy. It tells a fault in sound and picture from one in the room. Opened with `:call-test` or from Settings → Calls. |
 | `nix/package.nix` | `withWebRTC`, `librice ? null`, `libnice` and `pipewire` arguments; a `webkitgtk` binding (`-DENABLE_WEB_RTC=ON`, plus `openssl` and `librice`) that replaces `webkitgtk_4_1` in `buildInputs`; the feature in `buildFeatures`; `passthru.webkitgtk`; a trailing `lib.optionalAttrs withWebRTC` block that adds PipeWire's and libnice's GStreamer plugins to the wrapper (`webrtcbin` won't start without libnice's), and `rtpmanager`: gst-plugins-good's jitter buffer built on its own with `nix/gst-rtpmanager-arrival-time.patch` (new). **Also the `pnpmDeps` hash**, which moves with the lockfile for every build. |
 | `flake.nix` | `packages.quark-webrtc` and `packages.quark-webrtc-dev`, offered only when nixpkgs has `librice` (the flake's own lock does not). |
 | `nix/webrtc-dev.nix`, `src-tauri/src/disk_assets.rs` (new) | The fast test build, see below. `disk_assets.rs` is behind `webrtc-spike` and hooks into `.build()` in `lib.rs`: with `QUARK_DIST_DIR` set, the frontend is read from that directory instead of from the binary. |
 | `package.json`, `pnpm-lock.yaml` | `@vdoninja/sdk` 1.6.2, pinned. Loaded when the first call starts. |
-| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `src-tauri/src/matrix/room_list_watch.rs`, `vite.config.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, nine commands, `calls::setup` before `devtools::apply`, and `calls::allow_connections` around the context; one line that hands each sync to `calls::rooms::on_sync`; when `QUARK_WEBRTC_SPIKE` is set at build time, the test page as a second Vite input and `import.meta.env.QUARK_CALLS`. |
+| `src-tauri/Cargo.toml`, `src-tauri/src/lib.rs`, `src-tauri/src/matrix/room_list_watch.rs`, `vite.config.ts` | Small hooks: the `webrtc-spike` feature; `mod calls`, ten commands, `calls::setup` before `devtools::apply`, and `calls::allow_connections` around the context; one line that hands each sync to `calls::rooms::on_sync`; when `QUARK_WEBRTC_SPIKE` is set at build time, the test page as a second Vite input and `import.meta.env.QUARK_CALLS`. |
 | `src/main.ts`, `src/app/registry.ts`, `src/app/keyboard.ts`, `src/app/actions/commands.ts`, `src/ui/settings/registry.ts`, `src/ui/icons.ts` | Small hooks: `mountCalls`; the call actions in `ACTIONS`; `runCallAction` in the two dispatchers; the Calls tab; `strokeIcon` exported. |
 
 Every file but the new paths is upstream-owned, so a sync can conflict on any of the
@@ -128,7 +128,7 @@ Build and run, with a nixpkgs that has `librice` (nixos-26.11 or newer):
 ```bash
 nix build .#quark-webrtc --override-input nixpkgs nixpkgs   # rebuilds WebKitGTK (big-parallel)
 ./result/bin/quark                                          # quit any running Quark first
-QUARK_CALL_TEST=1 ./result/bin/quark                        # and open the test window
+QUARK_CALL_TEST=1 ./result/bin/quark                        # with the test call open from the start
 ```
 
 ### Fast test builds

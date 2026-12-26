@@ -61,6 +61,9 @@ export function mockCallInvoke(command: string, args: Record<string, unknown>): 
     case "leave_call":
       calls.set(roomId, { ...call(roomId), members: others });
       return null;
+    case "open_call_test":
+      window.open("/src/spike/webrtc.html");
+      return null;
     case "show_call_notice":
     case "close_call_notice":
       return null;

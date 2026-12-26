@@ -202,6 +202,8 @@ pub fn run() {
             #[cfg(feature = "webrtc-spike")]
             calls::set_call_settings,
             #[cfg(feature = "webrtc-spike")]
+            calls::open_call_test,
+            #[cfg(feature = "webrtc-spike")]
             calls::rooms::get_calls,
             #[cfg(feature = "webrtc-spike")]
             calls::rooms::get_room_call,

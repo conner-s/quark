@@ -7,8 +7,9 @@
 import "./settings_tab.css";
 import { showError } from "../ui/NotificationToast.js";
 import type { SettingsTabContext } from "../ui/settings/types.js";
-import { audioConstraints, deviceOptions, findDevice, levelBar, levelMeter, useSpeaker, videoConstraints } from "./devices.js";
+import { audioConstraints, cameraProblem, deviceOptions, findDevice, levelBar, levelMeter, useSpeaker, videoConstraints } from "./devices.js";
 import { getCallSettings, setCallSettings, SYSTEM_DEFAULT } from "./settings.js";
+import { openCallTest } from "./rooms.js";
 import { playChime, playRing } from "./sounds.js";
 import { showCapture } from "./webkitgtk.js";
 import type { CallSettings, DeviceChoice, RingFor } from "./settings.js";
@@ -186,7 +187,10 @@ export async function buildCallSettings({ content, controls }: SettingsTabContex
   preview.hidden = true;
   const cameraHint = hint("");
   const camera = new DeviceTest(content, "show camera", async (live) => {
-    const stream = live.keep(await media.getUserMedia({ video: videoConstraints(settings, known) }));
+    const opened = media.getUserMedia({ video: videoConstraints(settings, known) }).catch((e) => {
+      throw new Error(cameraProblem(e));
+    });
+    const stream = live.keep(await opened);
     await refreshDevices();
     preview.hidden = false;
     live.onStop(() => {
@@ -222,6 +226,24 @@ export async function buildCallSettings({ content, controls }: SettingsTabContex
       );
     }
   }
+  // ── Test call ─────────────────────────────────────────────────────────────
+
+  section.append(controls.sectionTitle("Something wrong?"));
+  const testCall = document.createElement("button");
+  testCall.type = "button";
+  testCall.className = "settings-dialog__btn";
+  testCall.textContent = "[open test call]";
+  testCall.addEventListener("click", () => {
+    openCallTest().catch((e) => showError(`Could not open the test call: ${message(e)}`));
+  });
+  const testRow = document.createElement("div");
+  testRow.className = "settings-dialog__row";
+  testRow.append(testCall);
+  section.append(
+    hint("Call yourself from your phone, without a room. It shows which of picture and sound gets through each way."),
+    testRow,
+  );
+
   section.append(hint("Changes save as you make them and apply to the next call."));
 
   await refreshDevices();

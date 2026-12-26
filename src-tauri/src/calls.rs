@@ -11,8 +11,10 @@
 //!   opens them only when asked to; the desktop asks about the screen itself.
 //! - `connect-src` for VDO.Ninja's hosts in the CSP ([`allow_connections`]).
 //!
-//! Started with `QUARK_CALL_TEST` set, it also opens the test page
-//! (`src/spike/webrtc.html`): a call with a browser on vdo.ninja, without Matrix.
+//! `:call-test` opens the test call (`src/spike/webrtc.html`) in a window of its
+//! own: a call with a browser on vdo.ninja, without Matrix. It tells a fault in
+//! sound and picture from one in the room. `QUARK_CALL_TEST` opens it at startup,
+//! for when the main window is what doesn't work.
 
 use std::path::Path;
 
@@ -47,7 +49,7 @@ pub fn allow_connections<R: Runtime>(mut context: Context<R>) -> Context<R> {
     context
 }
 
-/// Get the main window ready for calls, and open the test window if this run
+/// Get the main window ready for calls, and open the test call if this run
 /// asked for it. Call from `.setup()`.
 pub fn setup<R: Runtime>(app: &AppHandle<R>) {
     if let Some(main) = app.get_webview_window("main") {
@@ -56,28 +58,63 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
     }
     rooms::leave_on_close(app);
     ring::setup(app);
-    if std::env::var_os(OPEN_ENV).is_none() {
-        return;
+    close_test_with_main(app);
+    if std::env::var_os(OPEN_ENV).is_some() {
+        if let Err(e) = open_test_window(app) {
+            tracing::error!("calls: {e}");
+        }
+    }
+}
+
+/// Open the test call, or bring it to the front.
+#[tauri::command]
+pub async fn open_call_test(app: AppHandle) -> Result<(), String> {
+    let (done, opened) = tokio::sync::oneshot::channel();
+    let handle = app.clone();
+    // In one go on the main thread, so that the page can't start loading between
+    // the window opening and its settings changing.
+    app.run_on_main_thread(move || {
+        let _ = done.send(open_test_window(&handle));
+    })
+    .map_err(|e| e.to_string())?;
+    opened.await.map_err(|e| e.to_string())?
+}
+
+/// Call from the main thread.
+fn open_test_window<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
+        let _ = window.unminimize();
+        return window.set_focus().map_err(|e| e.to_string());
     }
     // A request for an asset that isn't there is answered with index.html, so a
     // build without the page would open a second copy of the app.
     if !tauri::is_dev() && !page_is_bundled(app) {
-        tracing::error!(
-            "{OPEN_ENV} is set, but this build has no {PAGE}: build the frontend with QUARK_WEBRTC_SPIKE=1"
-        );
-        return;
+        return Err("This build of Quark has no test call.".into());
     }
     let window = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App(PAGE.into()))
         .title("Quark test call")
         .inner_size(1100.0, 800.0)
         .on_permission_request(|_, kind| allow_capture(kind))
-        .build();
-    match window {
-        // The page has not loaded yet: `build` only queues the navigation, and
-        // this runs before the event loop gets to it.
-        Ok(window) => enable_webrtc(&window),
-        Err(e) => tracing::error!("calls: could not open the test window: {e}"),
-    }
+        .build()
+        .map_err(|e| format!("Couldn't open the test call: {e}"))?;
+    // The page has not loaded yet: `build` only queues the navigation, and this
+    // runs before the event loop gets to it.
+    enable_webrtc(&window);
+    Ok(())
+}
+
+/// Quark runs until its last window closes, and the test call alone shouldn't
+/// keep it going.
+fn close_test_with_main<R: Runtime>(app: &AppHandle<R>) {
+    let Some(main) = app.get_webview_window("main") else { return };
+    let app = app.clone();
+    main.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            if let Some(test) = app.get_webview_window(WINDOW_LABEL) {
+                let _ = test.destroy();
+            }
+        }
+    });
 }
 
 fn page_is_bundled<R: Runtime>(app: &AppHandle<R>) -> bool {

@@ -11,6 +11,9 @@ vi.mock("./settings.js", async (original) => ({
   setCallSettings: async (s: CallSettings) => void (store.saved = s),
 }));
 
+const openCallTest = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("./rooms.js", () => ({ openCallTest }));
+
 const MICS = [
   { kind: "audioinput", deviceId: "a", label: "Webcam Mic" },
   { kind: "audioinput", deviceId: "b", label: "Yeti" },
@@ -113,4 +116,13 @@ describe("Settings → Calls", () => {
     expect(el.textContent).toContain("Echo cancellation");
     expect(el.textContent).not.toContain("Noise suppression");
   });
+});
+
+it("opens the test call, and says so when it can't", async () => {
+  openCallTest.mockRejectedValueOnce(new Error("no test call"));
+  const content = await open();
+  button(content, "[open test call]").click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(openCallTest).toHaveBeenCalledOnce();
+  expect(document.querySelector(".toast--error")?.textContent).toContain("no test call");
 });

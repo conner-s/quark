@@ -1,4 +1,5 @@
-// The test call: fork-only and throwaway (PATCHES.md, src-tauri/src/calls.rs).
+// The test call, for finding out what is wrong with calls: fork-only (PATCHES.md,
+// src-tauri/src/calls.rs).
 //
 // Publishes this webview's camera and microphone under one stream ID and views
 // another, through the VDO.Ninja SDK, so a browser on vdo.ninja can be the other
@@ -11,7 +12,7 @@
 // CommonJS/UMD (`module.exports = VDONinjaSDK`) and its typings declare the
 // class as the default export, which is what Vite's CommonJS interop yields.
 import VDONinjaSDK from "@vdoninja/sdk/browser";
-import { audioConstraints, levelBar, levelMeter, useSpeaker, videoConstraints } from "../calls/devices.js";
+import { audioConstraints, cameraProblem, levelBar, levelMeter, useSpeaker, videoConstraints } from "../calls/devices.js";
 import { DEFAULT_CALL_SETTINGS, getCallSettings } from "../calls/settings.js";
 import { callButton, CallTile } from "../calls/panel.js";
 import { installWebRtcWorkarounds, showCapture } from "../calls/webkitgtk.js";
@@ -123,6 +124,8 @@ let sdk: VDONinjaSDK | null = null;
 let settings = DEFAULT_CALL_SETTINGS;
 let camera: MediaStream | null = null;
 let screen: MediaStream | null = null;
+/** Why there is no camera in this call, if there isn't. */
+let noCamera = "";
 /** The video track the other side gets: a clone of the camera's, or the screen's. */
 let sentVideo: MediaStreamTrack | null = null;
 let audioContext: AudioContext | null = null;
@@ -305,6 +308,7 @@ function showChecks(seen: Seen): void {
     else if (early) check(name, "off", triedAt === null ? "" : "checking…");
     else check(name, "bad", problems[name]);
   }
+  if (noCamera && !screen) check("myPicture", "bad", noCamera);
   // Your own doing, so not a fault.
   if (isOff("audio")) check("mySound", "off", "you are muted");
   if (isOff("video") && !screen) check("myPicture", "off", "your camera is off");
@@ -379,6 +383,7 @@ function showState(): void {
 
 /** The devices from Settings → Calls. A missing camera leaves a call with sound only. */
 async function captureDevices(): Promise<MediaStream> {
+  noCamera = "";
   const media = navigator.mediaDevices;
   // Names, and so a saved device, can only be looked up once something is open.
   const probe = await media.getUserMedia({ audio: true });
@@ -390,6 +395,7 @@ async function captureDevices(): Promise<MediaStream> {
     return await media.getUserMedia({ audio, video: videoConstraints(settings, devices) });
   } catch (e) {
     log("camera failed, sending sound only:", e);
+    noCamera = cameraProblem(e);
     return media.getUserMedia({ audio });
   }
 }

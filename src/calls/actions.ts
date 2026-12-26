@@ -80,4 +80,12 @@ export const CALL_ACTIONS: readonly ActionEntry[] = [
     command: { name: "call-new-link" },
     parityExempt: NO_TOUCH,
   },
+  {
+    id: "call-test",
+    description: "Test calls against a browser, without a room",
+    requires: ["desktop"],
+    command: { name: "call-test" },
+    chrome: ["settings"],
+    parityExempt: NO_TOUCH,
+  },
 ];

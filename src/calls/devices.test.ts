@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { audioConstraints, deviceOptions, findDevice, levelBar, useSpeaker, videoConstraints } from "./devices.js";
+import { cameraProblem, audioConstraints, deviceOptions, findDevice, levelBar, useSpeaker, videoConstraints } from "./devices.js";
 import { DEFAULT_CALL_SETTINGS } from "./settings.js";
 
 const device = (kind: MediaDeviceKind, deviceId: string, label: string): MediaDeviceInfo =>
@@ -76,4 +76,9 @@ it("levelBar keeps its width", () => {
   expect(levelBar(0, 4)).toBe("░░░░");
   expect(levelBar(0.5, 4)).toBe("██░░");
   expect(levelBar(1, 4)).toBe("████");
+});
+
+it("explains a camera that the desktop keeps back", () => {
+  expect(cameraProblem(new DOMException("Invalid constraint", "OverconstrainedError"))).toContain("privacy settings");
+  expect(cameraProblem(new DOMException("Device in use", "NotReadableError"))).toBe("Device in use");
 });
