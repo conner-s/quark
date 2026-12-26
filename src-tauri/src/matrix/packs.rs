@@ -712,10 +712,10 @@ pub async fn get_user_pack(client: &Client) -> Result<EditablePack, String> {
 pub async fn get_room_packs(client: &Client, room_id: &str) -> Result<RoomPacks, String> {
     let room = joined_room(client, room_id)?;
     let can_edit = match client.user_id() {
-        Some(me) => room
-            .can_user_send_state(me, StateEventType::from(ROOM_PACK_EVENT))
-            .await
-            .unwrap_or(false),
+        Some(me) => {
+            crate::matrix::rooms::is_creator(&room, me).await
+                || room.can_user_send_state(me, StateEventType::from(ROOM_PACK_EVENT)).await.unwrap_or(false)
+        }
         None => false,
     };
     let favorites = read_account_data(client, FAVORITES_EVENT).await.unwrap_or(Value::Null);
@@ -1426,6 +1426,31 @@ mod tests {
             mount_no_account_data(&hs).await;
             assert!(!get_room_packs(&hs.client, &low).await.expect("low").can_edit);
             assert!(get_room_packs(&hs.client, &high).await.expect("high").can_edit);
+        }
+
+        // Version 12 lists no power level for a room's creator, so a space you
+        // had just made offered no way to add a pack.
+        #[tokio::test]
+        async fn the_creator_of_a_version_12_room_can_edit_its_packs() {
+            let hs = TestHomeserver::new().await;
+            let ada = "@ada:example.org";
+            let create = |creator: &str, content: Value| state_event("m.room.create", "", creator, content);
+            let rooms = [
+                (room("pk-v12-mine"), create(ME, json!({ "room_version": "12", "type": "m.space" })), true),
+                (room("pk-v12-shared"), create(ada, json!({ "room_version": "12", "additional_creators": [ME] })), true),
+                (room("pk-v12-theirs"), create(ada, json!({ "room_version": "12" })), false),
+                (room("pk-v11-mine"), create(ME, json!({ "room_version": "11" })), false),
+            ];
+            let nobody_listed = || state_event("m.room.power_levels", "", ada, json!({ "users": {} }));
+            let state: Vec<_> = rooms
+                .iter()
+                .map(|(id, create, _)| (id.as_str(), vec![create.clone(), own_join(), nobody_listed()]))
+                .collect();
+            hs.sync(joined_rooms(&state)).await;
+            mount_no_account_data(&hs).await;
+            for (id, _, can_edit) in &rooms {
+                assert_eq!(get_room_packs(&hs.client, id).await.expect("packs").can_edit, *can_edit, "{id}");
+            }
         }
     }
 }

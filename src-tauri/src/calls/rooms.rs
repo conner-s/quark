@@ -29,6 +29,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use crate::matrix::client::MatrixState;
+use crate::matrix::rooms::is_creator;
 
 const CALL_EVENT: &str = "tel.quark.call";
 const MEMBER_EVENT: &str = "tel.quark.call.member";
@@ -190,21 +191,6 @@ async fn read_members(room: &Room) -> Vec<CallMember> {
     }
     members.sort_by(|a, b| (a.joined_ts, &a.stream_id).cmp(&(b.joined_ts, &b.stream_id)));
     members
-}
-
-/// Whether `user_id` made this room and so may do anything in it. From room
-/// version 12 on, the creators are above all power levels and not listed there,
-/// which matrix-sdk 0.9 doesn't know.
-async fn is_creator(room: &Room, user_id: &UserId) -> bool {
-    let raw = room.get_state_event(StateEventType::RoomCreate, "").await.ok().flatten();
-    let Some(event) = raw.and_then(json_of) else { return false };
-    let version = event["content"]["room_version"].as_str().unwrap_or("1");
-    // Versions with a name instead of a number are experiments.
-    if version.parse::<u32>().map_or(true, |version| version < 12) {
-        return false;
-    }
-    let more = event["content"]["additional_creators"].as_array();
-    event["sender"] == user_id.as_str() || more.is_some_and(|ids| ids.iter().any(|id| id == user_id.as_str()))
 }
 
 async fn read_call(room: &Room) -> RoomCall {

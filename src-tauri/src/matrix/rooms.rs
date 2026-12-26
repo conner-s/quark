@@ -1234,6 +1234,29 @@ pub async fn search_room_directory(
 
 // ─── Room settings (name / topic / join-rule / history-visibility / power levels) ─
 
+/// Whether `user_id` made this room and so may do anything in it. From room
+/// version 12 on, the creators are above all power levels and not listed there,
+/// which matrix-sdk 0.9 doesn't know: it takes them for ordinary members.
+pub async fn is_creator(room: &matrix_sdk::Room, user_id: &matrix_sdk::ruma::UserId) -> bool {
+    use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
+    use matrix_sdk::ruma::events::StateEventType;
+    use serde_json::Value;
+
+    let raw = room.get_state_event(StateEventType::RoomCreate, "").await.ok().flatten();
+    let event: Option<Value> = raw.and_then(|raw| match raw {
+        RawAnySyncOrStrippedState::Sync(raw) => raw.deserialize_as().ok(),
+        RawAnySyncOrStrippedState::Stripped(raw) => raw.deserialize_as().ok(),
+    });
+    let Some(event) = event else { return false };
+    let version = event["content"]["room_version"].as_str().unwrap_or("1");
+    // Versions with a name instead of a number are experiments.
+    if version.parse::<u32>().map_or(true, |version| version < 12) {
+        return false;
+    }
+    let more = event["content"]["additional_creators"].as_array();
+    event["sender"] == user_id.as_str() || more.is_some_and(|ids| ids.iter().any(|id| id == user_id.as_str()))
+}
+
 /// Serializable power levels for IPC.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PowerLevels {
